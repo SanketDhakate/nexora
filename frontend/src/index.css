@@ -1,0 +1,146 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------- */
+/* Design system — single source of truth. Tailwind's color config       */
+/* (tailwind.config.js) resolves every token below through rgb(var(..))   */
+/* so the whole app re-themes from these variables alone.                 */
+/* Monochrome design: no hue accent anywhere except status colors.        */
+/* Values are "R G B" triplets (no commas) so Tailwind's opacity          */
+/* modifiers, e.g. bg-ink-900/60, keep working against these variables.   */
+/* ---------------------------------------------------------------------- */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Background */
+  --bg-main: 14 14 16;
+  --bg-secondary: 30 30 33;
+  --bg-surface: 24 24 27;
+  --bg-surface-elevated: 29 29 33;
+  --bg-hover: 32 32 36;
+
+  /* Typography */
+  --text-primary: 245 245 246;
+  --text-secondary: 166 166 172;
+  --text-muted: 117 117 124;
+  --text-inverted: 14 14 16;
+
+  /* Borders */
+  --border-primary: 42 42 46;
+  --border-secondary: 30 30 33;
+
+  /* Accent (monochrome — same scale as text, inverted for a dark surface) */
+  --accent-primary: 245 245 246;
+  --accent-hover: 255 255 255;
+  --nav-active-bg: 32 32 36;
+  --nav-active-text: 255 255 255;
+
+  /* The signature mark (logo, avatar): a light badge that pops off dark surfaces. */
+  --signature-from: 255 255 255;
+  --signature-to: 199 199 204;
+
+  /* Status */
+  --status-success: 52 199 123;
+  --status-warning: 224 168 60;
+  --status-error: 242 102 92;
+  --status-info: 138 138 144;
+
+  /* Buttons */
+  --btn-primary-bg: 245 245 246;
+  --btn-primary-text: 14 14 16;
+  --btn-primary-hover: 255 255 255;
+  --btn-secondary-bg: 24 24 27;
+  --btn-secondary-text: 245 245 246;
+  --btn-secondary-border: 42 42 46;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Background */
+  --bg-main: 250 250 250;
+  --bg-secondary: 240 240 241;
+  --bg-surface: 255 255 255;
+  --bg-surface-elevated: 255 255 255;
+  --bg-hover: 242 242 243;
+
+  /* Typography */
+  --text-primary: 14 14 16;
+  --text-secondary: 85 85 92;
+  --text-muted: 130 130 137;
+  --text-inverted: 255 255 255;
+
+  /* Borders */
+  --border-primary: 226 226 230;
+  --border-secondary: 235 235 238;
+
+  /* Accent — inverted from dark: a dark mark on a light surface. */
+  --accent-primary: 14 14 16;
+  --accent-hover: 0 0 0;
+  --nav-active-bg: 237 237 239;
+  --nav-active-text: 14 14 16;
+
+  /* The signature mark flips too: a dark badge that pops off light surfaces. */
+  --signature-from: 24 24 27;
+  --signature-to: 70 70 76;
+
+  /* Status — deepened slightly so text drawn in these colors keeps AA contrast on white. */
+  --status-success: 22 140 83;
+  --status-warning: 163 105 10;
+  --status-error: 198 48 40;
+  --status-info: 107 107 116;
+
+  /* Buttons */
+  --btn-primary-bg: 14 14 16;
+  --btn-primary-text: 255 255 255;
+  --btn-primary-hover: 0 0 0;
+  --btn-secondary-bg: 255 255 255;
+  --btn-secondary-text: 14 14 16;
+  --btn-secondary-border: 226 226 230;
+}
+
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body { @apply bg-ink-950 text-[15px] text-slate-200 antialiased transition-colors duration-150; }
+:focus-visible { @apply outline-none ring-2 ring-slate-400/40 ring-offset-2 ring-offset-ink-950; }
+
+/* Thin, quiet scrollbars instead of the default chrome. */
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--text-primary) / 0.14) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgb(var(--text-primary) / 0.12); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: rgb(var(--text-primary) / 0.2); background-clip: padding-box; }
+
+/* Numbers: one tabular format everywhere a figure appears. */
+.num { font-variant-numeric: tabular-nums; }
+
+/* Surface: the primary card treatment — a near-black (or near-white) panel, a hairline border, a near-invisible shadow. */
+.surface {
+  background: rgb(var(--bg-surface));
+  border: 1px solid rgb(var(--border-primary));
+  box-shadow: 0 1px 2px rgb(var(--bg-main) / 0.3);
+}
+.surface-elevated { background: rgb(var(--bg-surface-elevated)); box-shadow: 0 4px 10px rgb(var(--bg-main) / 0.35), 0 12px 32px -12px rgb(var(--bg-main) / 0.5); }
+.surface-hover { transition: border-color 150ms, transform 150ms, background-color 150ms, box-shadow 150ms; }
+.surface-hover:hover { border-color: rgb(var(--text-muted) / 0.5); box-shadow: 0 2px 6px rgb(var(--bg-main) / 0.3); transform: translateY(-1px); }
+
+/* Reserved for the one or two headings per page that should carry extra depth — still monochrome. */
+.text-gradient { background: linear-gradient(135deg, rgb(var(--text-primary)) 25%, rgb(var(--text-secondary)) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* The one place richness concentrates: a faint, fixed highlight wash behind the auth shell only. */
+.auth-backdrop {
+  background:
+    radial-gradient(640px circle at 18% -10%, rgb(var(--text-primary) / 0.05), transparent 60%),
+    radial-gradient(520px circle at 100% 110%, rgb(var(--text-primary) / 0.03), transparent 60%),
+    rgb(var(--bg-main));
+}
+
+/* Skeleton loaders. */
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; background: rgb(var(--bg-secondary)); border-radius: 8px; }
+.skeleton::after {
+  content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(var(--text-primary) / 0.06), transparent);
+  animation: shimmer 1.6s infinite;
+}
+@media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }

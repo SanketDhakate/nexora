@@ -1,0 +1,152 @@
+{{- if and (eq .Values.storage.type "filesystem") (gt (int .Values.backend.replicas) 1) }}
+{{- fail "storage.type=filesystem cannot be used with backend.replicas > 1; use storage.type=s3" }}
+{{- end }}
+{{- if and (not .Values.redis.enabled) (gt (int .Values.backend.replicas) 1) }}
+{{- fail "redis.enabled=false (in-memory KV) is not safe with backend.replicas > 1" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-backend
+  labels: {{- include "nexora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  {{- if not .Values.backend.autoscaling.enabled }}
+  replicas: {{ .Values.backend.replicas }}
+  {{- end }}
+  {{- if eq .Values.storage.type "filesystem" }}
+  strategy: { type: Recreate }   # single writer on the RWO volume
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: backend
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: { runAsNonRoot: true, fsGroup: 100, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: backend
+          image: "{{ .Values.image.backend.repository }}:{{ .Values.image.backend.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: NEXORA_DB_URL, value: {{ .Values.database.url | quote }} }
+            - { name: NEXORA_DB_USER, value: {{ .Values.database.user | quote }} }
+            - name: NEXORA_DB_PASSWORD
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "db-password") | nindent 18 }}
+            - name: NEXORA_JWT_SECRET
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "jwt-secret") | nindent 18 }}
+            - name: NEXORA_ENCRYPTION_KEY
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "encryption-key") | nindent 18 }}
+            - { name: NEXORA_DEPLOYMENT_MODE, value: {{ .Values.deploymentMode | quote }} }
+            - { name: NEXORA_PUBLIC_URL, value: {{ .Values.publicUrl | quote }} }
+            - { name: NEXORA_CONSOLE_URL, value: {{ .Values.consoleUrl | quote }} }
+            - { name: NEXORA_CORS_ORIGINS, value: {{ .Values.corsOrigins | quote }} }
+            - { name: NEXORA_ALLOW_PRIVATE_HOSTS, value: {{ .Values.allowPrivateHosts | quote }} }
+            - { name: NEXORA_MAIL_MODE, value: {{ .Values.mail.mode | quote }} }
+            - { name: NEXORA_MAIL_FROM, value: {{ .Values.mail.from | quote }} }
+            - { name: NEXORA_SMTP_HOST, value: {{ .Values.mail.smtp.host | quote }} }
+            - { name: NEXORA_SMTP_PORT, value: {{ .Values.mail.smtp.port | quote }} }
+            - { name: NEXORA_SMTP_USER, value: {{ .Values.mail.smtp.user | quote }} }
+            - name: NEXORA_SMTP_PASSWORD
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "smtp-password" "optional" true) | nindent 18 }}
+            - { name: NEXORA_STORAGE_TYPE, value: {{ .Values.storage.type | quote }} }
+            - { name: NEXORA_S3_ENDPOINT, value: {{ .Values.storage.s3.endpoint | quote }} }
+            - { name: NEXORA_S3_BUCKET, value: {{ .Values.storage.s3.bucket | quote }} }
+            - name: NEXORA_S3_ACCESS_KEY
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "s3-access-key" "optional" true) | nindent 18 }}
+            - name: NEXORA_S3_SECRET_KEY
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "s3-secret-key" "optional" true) | nindent 18 }}
+            - name: NEXORA_METRICS_TOKEN
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "metrics-token" "optional" true) | nindent 18 }}
+            {{- if .Values.redis.enabled }}
+            - name: NEXORA_REDIS_URL
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" . "key" "redis-url") | nindent 18 }}
+            {{- end }}
+            {{- range $p := list "github" "google" }}
+            - name: NEXORA_OAUTH_{{ upper $p }}_CLIENT_ID
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" $ "key" (printf "oauth-%s-client-id" $p) "optional" true) | nindent 18 }}
+            - name: NEXORA_OAUTH_{{ upper $p }}_CLIENT_SECRET
+              valueFrom:
+                {{- include "nexora.secretKey" (dict "root" $ "key" (printf "oauth-%s-client-secret" $p) "optional" true) | nindent 18 }}
+            {{- end }}
+            {{- with .Values.backend.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 20
+          resources: {{- toYaml .Values.backend.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim: { claimName: {{ .Release.Name }}-data }
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-backend
+  labels: {{- include "nexora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: backend
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- if .Values.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-data
+  labels: {{- include "nexora.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.persistence.size }} } }
+{{- end }}
+{{- if .Values.backend.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}-backend
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ .Release.Name }}-backend }
+  minReplicas: {{ .Values.backend.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.backend.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.backend.autoscaling.targetCPUUtilizationPercentage }} } }
+{{- end }}

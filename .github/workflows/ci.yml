@@ -1,0 +1,77 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      NEXORA_TEST_DB_URL: jdbc:postgresql://localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25, cache: maven }
+      - run: mvn -B verify
+        working-directory: backend
+      - name: Dependency vulnerability scan
+        run: mvn -B -Psecurity -DskipTests verify
+        working-directory: backend
+        env: { NVD_API_KEY: "${{ secrets.NVD_API_KEY }}" }
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: frontend
+
+  sdks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm test
+        working-directory: sdks/js
+      - run: npm install --no-audit --no-fund && npm test
+        working-directory: sdks/cli
+      - run: python -m unittest discover -s tests
+        working-directory: sdks/python
+      - run: mkdir -p /tmp/o && javac --release 17 -d /tmp/o $(find src -name '*.java') && java -cp /tmp/o com.nexora.sdk.SdkTest
+        working-directory: sdks/java
+
+  deploy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Compose
+        run: |
+          cp .env.example .env
+          printf 'REDIS_PASSWORD=x\nNEXORA_S3_ACCESS_KEY=a\nNEXORA_S3_SECRET_KEY=bbbbbbbb\nNEXORA_METRICS_TOKEN=0123456789abcdef\nGRAFANA_ADMIN_PASSWORD=x\n' >> .env
+          docker compose --env-file .env --profile s3 --profile observability config -q
+      - name: Helm lint and render
+        run: |
+          helm lint deploy/helm/nexora
+          helm template t deploy/helm/nexora > /dev/null
+          helm template t deploy/helm/nexora --set backend.replicas=3 --set storage.type=s3 > /dev/null

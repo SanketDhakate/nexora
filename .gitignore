@@ -1,0 +1,13 @@
+.env
+*.log
+target/
+node_modules/
+dist/
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/

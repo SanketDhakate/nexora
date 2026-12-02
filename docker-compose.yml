@@ -1,0 +1,147 @@
+# Self-hosted NEXORA.   cp .env.example .env  (edit)  &&  docker compose up --build
+# Optional profiles:  --profile s3 (MinIO object storage)   --profile observability (Prometheus + Grafana)
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nexora}
+      POSTGRES_USER: ${POSTGRES_USER:-nexora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD:-x} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      NEXORA_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nexora}
+      NEXORA_DB_USER: ${POSTGRES_USER:-nexora}
+      NEXORA_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      NEXORA_JWT_SECRET: ${NEXORA_JWT_SECRET:?set NEXORA_JWT_SECRET in .env}
+      NEXORA_ENCRYPTION_KEY: ${NEXORA_ENCRYPTION_KEY:?set NEXORA_ENCRYPTION_KEY in .env}
+      NEXORA_ACCESS_TTL_MINUTES: ${NEXORA_ACCESS_TTL_MINUTES:-15}
+      NEXORA_REFRESH_TTL_DAYS: ${NEXORA_REFRESH_TTL_DAYS:-14}
+      NEXORA_AUTH_RATE_LIMIT: ${NEXORA_AUTH_RATE_LIMIT:-30}
+      NEXORA_CORS_ORIGINS: ${NEXORA_CORS_ORIGINS:-http://localhost:8081}
+      NEXORA_MAIL_MODE: ${NEXORA_MAIL_MODE:-log}
+      NEXORA_MAIL_FROM: ${NEXORA_MAIL_FROM:-no-reply@nexora.local}
+      NEXORA_SMTP_HOST: ${NEXORA_SMTP_HOST:-}
+      NEXORA_SMTP_PORT: ${NEXORA_SMTP_PORT:-587}
+      NEXORA_SMTP_USER: ${NEXORA_SMTP_USER:-}
+      NEXORA_SMTP_PASSWORD: ${NEXORA_SMTP_PASSWORD:-}
+      NEXORA_DEPLOYMENT_MODE: ${NEXORA_DEPLOYMENT_MODE:-self-hosted}
+      NEXORA_PUBLIC_URL: ${NEXORA_PUBLIC_URL:-http://localhost:8080}
+      NEXORA_CONSOLE_URL: ${NEXORA_CONSOLE_URL:-http://localhost:8081}
+      NEXORA_ALLOW_PRIVATE_HOSTS: ${NEXORA_ALLOW_PRIVATE_HOSTS:-false}
+      NEXORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      NEXORA_STORAGE_TYPE: ${NEXORA_STORAGE_TYPE:-filesystem}
+      NEXORA_S3_ENDPOINT: ${NEXORA_S3_ENDPOINT:-}
+      NEXORA_S3_ACCESS_KEY: ${NEXORA_S3_ACCESS_KEY:-}
+      NEXORA_S3_SECRET_KEY: ${NEXORA_S3_SECRET_KEY:-}
+      NEXORA_S3_BUCKET: ${NEXORA_S3_BUCKET:-nexora}
+      NEXORA_METRICS_TOKEN: ${NEXORA_METRICS_TOKEN:-}
+      NEXORA_OAUTH_GITHUB_CLIENT_ID: ${NEXORA_OAUTH_GITHUB_CLIENT_ID:-}
+      NEXORA_OAUTH_GITHUB_CLIENT_SECRET: ${NEXORA_OAUTH_GITHUB_CLIENT_SECRET:-}
+      NEXORA_OAUTH_GOOGLE_CLIENT_ID: ${NEXORA_OAUTH_GOOGLE_CLIENT_ID:-}
+      NEXORA_OAUTH_GOOGLE_CLIENT_SECRET: ${NEXORA_OAUTH_GOOGLE_CLIENT_SECRET:-}
+      NEXORA_OAUTH_KEYCLOAK_URL: ${NEXORA_OAUTH_KEYCLOAK_URL:-}
+      NEXORA_OAUTH_KEYCLOAK_CLIENT_ID: ${NEXORA_OAUTH_KEYCLOAK_CLIENT_ID:-}
+      NEXORA_OAUTH_KEYCLOAK_CLIENT_SECRET: ${NEXORA_OAUTH_KEYCLOAK_CLIENT_SECRET:-}
+      # pg_dump (backups) reads the target DB password from the connection record, not from here.
+    volumes:
+      - nexora-data:/app/data
+    ports:
+      - "${NEXORA_API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+      start_period: 40s
+
+  console:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    ports:
+      - "${NEXORA_CONSOLE_PORT:-8081}:8080"
+
+  # ---- optional: S3-compatible object storage (set NEXORA_STORAGE_TYPE=s3, NEXORA_S3_ENDPOINT=http://minio:9000) ----
+  minio:
+    profiles: ["s3"]
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${NEXORA_S3_ACCESS_KEY:?set NEXORA_S3_ACCESS_KEY for the s3 profile}
+      MINIO_ROOT_PASSWORD: ${NEXORA_S3_SECRET_KEY:?set NEXORA_S3_SECRET_KEY for the s3 profile}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local || curl -fs http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---- optional: metrics (needs NEXORA_METRICS_TOKEN, >= 16 chars, set in .env) ----
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    environment:
+      NEXORA_METRICS_TOKEN: ${NEXORA_METRICS_TOKEN:?set NEXORA_METRICS_TOKEN for the observability profile}
+    entrypoint: ["/bin/sh", "-c", "printf '%s' \"$$NEXORA_METRICS_TOKEN\" > /tmp/metrics_token && exec /bin/prometheus \"$$@\"", "--"]
+    volumes:
+      - ./deploy/docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    depends_on:
+      backend: { condition: service_healthy }
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD for the observability profile}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/docker/grafana/dashboards:/var/lib/nexora-dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:
+  redisdata:
+  nexora-data:
+  miniodata:
+  promdata:
+  grafanadata:

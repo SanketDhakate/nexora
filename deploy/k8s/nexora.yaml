@@ -1,0 +1,119 @@
+# Plain-manifest alternative to the Helm chart (single backend replica, filesystem storage, external Postgres/Redis).
+# 1) Edit the ConfigMap values and image names.  2) Create the secret (see k8s/README.md).  3) kubectl apply -f deploy/k8s/nexora.yaml
+apiVersion: v1
+kind: Namespace
+metadata: { name: nexora }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: nexora-config, namespace: nexora }
+data:
+  NEXORA_DB_URL: jdbc:postgresql://postgres.example.internal:5432/nexora
+  NEXORA_DB_USER: nexora
+  NEXORA_DEPLOYMENT_MODE: self-hosted
+  NEXORA_PUBLIC_URL: https://api.nexora.example.com
+  NEXORA_CONSOLE_URL: https://console.nexora.example.com
+  NEXORA_CORS_ORIGINS: https://console.nexora.example.com
+  NEXORA_MAIL_MODE: smtp
+  NEXORA_MAIL_FROM: no-reply@example.com
+  NEXORA_SMTP_HOST: smtp.example.com
+  NEXORA_SMTP_PORT: "587"
+  NEXORA_STORAGE_TYPE: filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: nexora-data, namespace: nexora }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 20Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: nexora-backend, namespace: nexora, labels: { app: nexora-backend } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: nexora-backend } }
+  template:
+    metadata: { labels: { app: nexora-backend } }
+    spec:
+      securityContext: { runAsNonRoot: true, fsGroup: 100, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: backend
+          image: ghcr.io/your-org/nexora-backend:0.1.0
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: nexora-config }
+          env:
+            - name: NEXORA_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: nexora-secrets, key: db-password } }
+            - name: NEXORA_JWT_SECRET
+              valueFrom: { secretKeyRef: { name: nexora-secrets, key: jwt-secret } }
+            - name: NEXORA_ENCRYPTION_KEY
+              valueFrom: { secretKeyRef: { name: nexora-secrets, key: encryption-key } }
+            - name: NEXORA_REDIS_URL
+              valueFrom: { secretKeyRef: { name: nexora-secrets, key: redis-url } }
+            - name: NEXORA_SMTP_PASSWORD
+              valueFrom: { secretKeyRef: { name: nexora-secrets, key: smtp-password, optional: true } }
+            - name: NEXORA_METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: nexora-secrets, key: metrics-token, optional: true } }
+          startupProbe: { httpGet: { path: /actuator/health/liveness, port: http }, periodSeconds: 5, failureThreshold: 36 }
+          readinessProbe: { httpGet: { path: /actuator/health/readiness, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /actuator/health/liveness, port: http }, periodSeconds: 20 }
+          resources: { requests: { cpu: 250m, memory: 768Mi }, limits: { memory: 1536Mi } }
+          volumeMounts: [{ name: data, mountPath: /app/data }]
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: nexora-data }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: nexora-backend, namespace: nexora }
+spec:
+  selector: { app: nexora-backend }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: nexora-console, namespace: nexora, labels: { app: nexora-console } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: nexora-console } }
+  template:
+    metadata: { labels: { app: nexora-console } }
+    spec:
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: console
+          image: ghcr.io/your-org/nexora-console:0.1.0
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /, port: http } }
+          resources: { requests: { cpu: 25m, memory: 32Mi }, limits: { memory: 128Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: nexora-console, namespace: nexora }
+spec:
+  selector: { app: nexora-console }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nexora
+  namespace: nexora
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: nexora-tls
+      hosts: [api.nexora.example.com, console.nexora.example.com]
+  rules:
+    - host: api.nexora.example.com
+      http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: nexora-backend, port: { name: http } } } }] }
+    - host: console.nexora.example.com
+      http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: nexora-console, port: { name: http } } } }] }

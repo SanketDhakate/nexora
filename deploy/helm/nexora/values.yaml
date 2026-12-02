@@ -1,0 +1,63 @@
+# PostgreSQL (with the pgvector extension available is recommended) and Redis are NOT bundled:
+# use a managed service or an operator. Create the secret yourself (see README) and reference it here.
+image:
+  backend: { repository: ghcr.io/your-org/nexora-backend, tag: "", pullPolicy: IfNotPresent }   # tag defaults to appVersion
+  console: { repository: ghcr.io/your-org/nexora-console, tag: "", pullPolicy: IfNotPresent }
+imagePullSecrets: []
+
+deploymentMode: self-hosted        # self-hosted | cloud
+publicUrl: https://api.nexora.example.com
+consoleUrl: https://console.nexora.example.com
+corsOrigins: https://console.nexora.example.com
+allowPrivateHosts: false           # true lets users register DB/webhook hosts on private networks (self-hosted only)
+
+database:
+  url: jdbc:postgresql://postgres.example.internal:5432/nexora
+  user: nexora
+redis:
+  enabled: true                    # false => in-memory KV (NOT safe with replicas > 1)
+
+storage:
+  type: filesystem                 # filesystem needs persistence.enabled and replicas == 1; use s3 for replicas > 1
+  s3: { endpoint: "", bucket: nexora }
+persistence:
+  enabled: true
+  size: 20Gi
+  storageClass: ""
+
+mail:
+  mode: smtp                       # log | smtp
+  from: no-reply@example.com
+  smtp: { host: smtp.example.com, port: 587, user: "" }
+
+# Required secret keys (names configurable below):
+#   jwt-secret, encryption-key, db-password
+# Optional keys: redis-url, smtp-password, s3-access-key, s3-secret-key, metrics-token,
+#   oauth-github-client-id, oauth-github-client-secret, oauth-google-client-id, oauth-google-client-secret
+existingSecret: nexora-secrets
+
+backend:
+  replicas: 1
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1536Mi }
+  extraEnv: []
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+console:
+  replicas: 2
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+  apiHost: api.nexora.example.com
+  consoleHost: console.nexora.example.com
+  tls: true
+
+metrics:
+  serviceMonitor: false            # needs the Prometheus Operator CRDs and the metrics-token secret key

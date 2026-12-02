@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: nexora-backend
+    metrics_path: /actuator/prometheus
+    authorization:
+      type: Bearer
+      credentials_file: /tmp/metrics_token   # written from NEXORA_METRICS_TOKEN at container start
+    static_configs:
+      - targets: ["backend:8080"]

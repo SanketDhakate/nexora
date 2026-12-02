@@ -1,0 +1,11 @@
+type Query {
+    me: User!
+    organizations: [Organization!]!
+    projects(organizationId: ID!): [Project!]!
+    usage(organizationId: ID!): Usage!
+}
+
+type User { id: ID! email: String! displayName: String! }
+type Organization { id: ID! name: String! slug: String! role: String! }
+type Project { id: ID! name: String! slug: String! description: String }
+type Usage { apiRequests: Float! storageBytes: Float! projects: Int! }

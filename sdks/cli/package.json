@@ -1,0 +1,12 @@
+{
+  "name": "@nexora/cli",
+  "version": "0.1.0",
+  "description": "NEXORA command line interface",
+  "type": "module",
+  "bin": { "nexora": "bin/nexora.js" },
+  "files": ["bin", "src", "templates"],
+  "engines": { "node": ">=18" },
+  "dependencies": { "@nexora/sdk": "file:../js" },
+  "scripts": { "test": "node --test" },
+  "license": "Apache-2.0"
+}

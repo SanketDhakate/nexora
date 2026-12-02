@@ -1,0 +1,6 @@
+apiVersion: v2
+name: nexora
+description: NEXORA developer infrastructure platform (backend + console). PostgreSQL and Redis are external dependencies.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
