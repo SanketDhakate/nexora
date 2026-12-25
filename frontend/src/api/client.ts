@@ -91,14 +91,15 @@ export function endSession(): Promise<void> {
 
 export async function api<T = void>(path: string, opts: { method?: string; body?: unknown; auth?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const { method = 'GET', body, auth = true, signal } = opts;
+  const form = body instanceof FormData; // the browser sets the multipart Content-Type and boundary itself
   const run = () => fetch('/api/v1' + path, {
     method,
     signal,
     headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
       ...(auth && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: form ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
   const sentToken = accessToken;
   const sentVersion = sessionVersion;

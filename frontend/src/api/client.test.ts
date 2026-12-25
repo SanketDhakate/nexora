@@ -16,6 +16,14 @@ describe('api client', () => {
     expect((f.mock.calls[0][1]!.headers as Record<string, string>).Authorization).toBe('Bearer tok');
   });
 
+  it('sends FormData as-is so the browser can set the multipart boundary', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(201, {}));
+    const form = new FormData(); form.append('file', new File(['x'], 'x.txt'));
+    await api('/storage/objects?key=x.txt', { method: 'POST', body: form, auth: false });
+    expect(f.mock.calls[0][1]!.body).toBe(form);
+    expect(f.mock.calls[0][1]!.headers).not.toHaveProperty('Content-Type');
+  });
+
   it('turns problem responses into ApiError with field errors', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(400, { code: 'VALIDATION_FAILED', detail: 'bad', errors: { email: 'invalid' } }));
     const err = await api('/x', { method: 'POST', body: {}, auth: false }).catch((e) => e);
