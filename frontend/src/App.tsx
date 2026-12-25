@@ -34,8 +34,9 @@ function RouteFallback() {
 }
 
 function Protected() {
-  const { user, loading } = useAuth();
+  const { user, loading, restoreError, retrySession } = useAuth();
   if (loading) return <div className="grid min-h-screen place-items-center"><Spinner /></div>;
+  if (restoreError) return <div className="mx-auto max-w-lg p-8"><ErrorBanner message={restoreError} onRetry={retrySession} /></div>;
   if (!user) return <Navigate to="/login" replace />;
   return <OrgProvider><OrgGate /></OrgProvider>;
 }
@@ -52,7 +53,7 @@ function OrgGate() {
           <Route index element={<OverviewPage />} />
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/:projectId" element={<ProjectDetailPage />} />
-          <Route path="team" element={<TeamPage />} />
+          <Route path="team" element={<TeamPage key={current.id} />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="databases" element={<DatabasesPage />} />
           <Route path="router" element={<RouterPage />} />

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { Upload } from 'lucide-react';
 import { api } from '../api/client';
 import { atLeast } from '../api/types';
 import { Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Field } from '../components/ui';
@@ -15,18 +16,20 @@ function Inner({ s }: { s: Scope }) {
   const [prefix, setPrefix] = useState('');
   const q = useAsync(() => api<Obj[]>(`${s.base}/storage/objects${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`), [s.base, prefix]);
   const file = useRef<HTMLInputElement>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [key, setKey] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [del, setDel] = useState<Obj | null>(null); const [signed, setSigned] = useState<string | null>(null);
   const canWrite = atLeast(s.role, 'DEVELOPER');
   const used = (q.data ?? []).reduce((a, o) => a + o.size, 0);
 
-  const upload = async () => {
-    const f = file.current?.files?.[0]; if (!f) return;
+  const upload = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedFile || busy) return;
     setBusy(true); setErr(null);
     try {
-      const form = new FormData(); form.append('file', f);
-      await api(`${s.base}/storage/objects?key=${encodeURIComponent(key || f.name)}`, { method: 'POST', body: form });
-      setKey(''); if (file.current) file.current.value = ''; await q.reload();
+      const form = new FormData(); form.append('file', selectedFile);
+      await api(`${s.base}/storage/objects?key=${encodeURIComponent(key || selectedFile.name)}`, { method: 'POST', body: form });
+      setKey(''); setSelectedFile(null); if (file.current) file.current.value = ''; await q.reload();
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   const sign = async (o: Obj) => { setErr(null); try { const r = await api<{ url: string }>(`${s.base}/storage/signed-url`, { method: 'POST', body: { key: o.key, expiresInSeconds: 3600 } }); setSigned(location.origin + r.url); } catch (e) { setErr(errMsg(e)); } };
@@ -45,11 +48,18 @@ function Inner({ s }: { s: Scope }) {
       {err && <div className="mb-3"><ErrorBanner message={err} /></div>}
       {canWrite && (
         <Card title="Upload" className="mb-5">
-          <div className="grid gap-3 md:grid-cols-3 md:items-end">
-            <div><label htmlFor="up-file" className="mb-1 block text-xs font-medium text-slate-400">File</label><input id="up-file" ref={file} type="file" className="block w-full text-sm text-slate-300" /></div>
-            <Field label="Object key (optional)" value={key} onChange={(e) => setKey(e.target.value)} placeholder="uploads/photo.png" hint="Defaults to the file name" />
-            <Button onClick={() => void upload()} loading={busy}>Upload</Button>
-          </div>
+          <form onSubmit={upload} className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <div className="min-w-0">
+              <label htmlFor="up-file" className="mb-1.5 block text-sm font-medium text-slate-200">File</label>
+              <input id="up-file" ref={file} type="file" disabled={busy}
+                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                className="block h-10 w-full cursor-pointer truncate rounded-lg border border-ink-700 bg-ink-900 text-sm text-slate-200 file:mr-3 file:h-full file:cursor-pointer file:border-0 file:bg-ink-800 file:px-3 file:text-sm file:font-medium file:text-slate-100 hover:file:bg-brand-100 disabled:opacity-60" />
+            </div>
+            <Field label="Object key (optional)" className="h-10" disabled={busy} value={key} onChange={(e) => setKey(e.target.value)} placeholder="uploads/photo.png" hint="Defaults to the file name" />
+            <Button type="submit" disabled={!selectedFile} loading={busy} className="h-10 sm:col-span-2 sm:justify-self-start lg:col-span-1 lg:mt-[1.625rem]">
+              {!busy && <Upload size={16} aria-hidden="true" />} Upload
+            </Button>
+          </form>
         </Card>
       )}
       <Section title="Objects" state={q} action={<Field label="Prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} />}>

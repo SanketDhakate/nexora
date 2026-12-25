@@ -51,6 +51,23 @@ describe('api client', () => {
     expect(session.getRefreshToken()).toBeNull();
   });
 
+  it.each(['network', 'service'] as const)('keeps the session on a %s failure and refreshes on retry', async (failure) => {
+    session.set(auth('old', 'ref1'));
+    const expired = vi.fn();
+    const stopListening = session.onExpired(expired);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(401));
+    if (failure === 'network') fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    else fetch.mockResolvedValueOnce(json(503));
+    fetch.mockResolvedValueOnce(json(401)).mockResolvedValueOnce(json(200, auth('new', 'ref2'))).mockResolvedValueOnce(json(200, { ok: true }));
+
+    await expect(api('/me')).rejects.toMatchObject({ code: 'SESSION_UNAVAILABLE' });
+    expect(session.getRefreshToken()).toBe('ref1');
+    expect(expired).not.toHaveBeenCalled();
+    await expect(api('/me')).resolves.toEqual({ ok: true });
+    expect(session.getRefreshToken()).toBe('ref2');
+    stopListening();
+  });
+
   it('handles 204 responses', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
     expect(await api('/x', { method: 'DELETE', auth: false })).toBeUndefined();

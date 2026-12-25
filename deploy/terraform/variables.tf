@@ -8,17 +8,17 @@ variable "kube_context" {
 }
 variable "namespace" {
   type    = string
-  default = "nexora"
+  default = "infralio"
 }
 variable "api_host" { type = string }
 variable "console_host" { type = string }
 variable "database_url" {
   type        = string
-  description = "JDBC URL of the external PostgreSQL, e.g. jdbc:postgresql://host:5432/nexora"
+  description = "JDBC URL of the external PostgreSQL, e.g. jdbc:postgresql://host:5432/infralio"
 }
 variable "database_user" {
   type    = string
-  default = "nexora"
+  default = "infralio"
 }
 variable "db_password" {
   type      = string
@@ -65,7 +65,7 @@ variable "s3_endpoint" {
 }
 variable "s3_bucket" {
   type    = string
-  default = "nexora"
+  default = "infralio"
 }
 variable "backend_replicas" {
   type    = number

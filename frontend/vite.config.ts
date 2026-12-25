@@ -7,15 +7,16 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: (() => {
-      const target = process.env.NEXORA_API_URL ?? 'http://localhost:8080';
+      const target = process.env.INFRALIO_API_URL ?? 'http://localhost:8080';
+      // Anchored so console pages such as /api-management and /databases are not proxied to the backend.
       return {
-        '/api': { target, changeOrigin: true },
-        '/public': { target, changeOrigin: true },
-        '/data': { target, changeOrigin: true },
-        '/mcp': { target, changeOrigin: true },
+        '^/api([/?]|$)': { target, changeOrigin: true },
+        '^/public([/?]|$)': { target, changeOrigin: true },
+        '^/data([/?]|$)': { target, changeOrigin: true },
+        '^/mcp([/?]|$)': { target, changeOrigin: true },
         '/swagger-ui': { target, changeOrigin: true },
         '/v3/api-docs': { target, changeOrigin: true },
-        '/ws': { target, changeOrigin: true, ws: true },
+        '^/ws([/?]|$)': { target, changeOrigin: true, ws: true },
       };
     })(),
   },

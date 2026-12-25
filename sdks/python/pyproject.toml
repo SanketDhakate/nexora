@@ -3,12 +3,12 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "nexora-sdk"
+name = "infralio-sdk"
 version = "0.1.0"
-description = "Official Python client for the NEXORA data plane"
+description = "Official Python client for the Infralio data plane"
 requires-python = ">=3.9"
 license = { text = "Apache-2.0" }
 dependencies = []
 
 [tool.setuptools]
-packages = ["nexora"]
+packages = ["infralio"]

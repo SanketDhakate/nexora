@@ -1,0 +1,119 @@
+# Plain-manifest alternative to the Helm chart (single backend replica, filesystem storage, external Postgres/Redis).
+# 1) Edit the ConfigMap values and image names.  2) Create the secret (see k8s/README.md).  3) kubectl apply -f deploy/k8s/infralio.yaml
+apiVersion: v1
+kind: Namespace
+metadata: { name: infralio }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: infralio-config, namespace: infralio }
+data:
+  INFRALIO_DB_URL: jdbc:postgresql://postgres.example.internal:5432/infralio
+  INFRALIO_DB_USER: infralio
+  INFRALIO_DEPLOYMENT_MODE: self-hosted
+  INFRALIO_PUBLIC_URL: https://api.infralio.example.com
+  INFRALIO_CONSOLE_URL: https://console.infralio.example.com
+  INFRALIO_CORS_ORIGINS: https://console.infralio.example.com
+  INFRALIO_MAIL_MODE: smtp
+  INFRALIO_MAIL_FROM: no-reply@example.com
+  INFRALIO_SMTP_HOST: smtp.example.com
+  INFRALIO_SMTP_PORT: "587"
+  INFRALIO_STORAGE_TYPE: filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: infralio-data, namespace: infralio }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 20Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: infralio-backend, namespace: infralio, labels: { app: infralio-backend } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: infralio-backend } }
+  template:
+    metadata: { labels: { app: infralio-backend } }
+    spec:
+      securityContext: { runAsNonRoot: true, fsGroup: 100, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: backend
+          image: ghcr.io/your-org/infralio-backend:0.1.0
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: infralio-config }
+          env:
+            - name: INFRALIO_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: infralio-secrets, key: db-password } }
+            - name: INFRALIO_JWT_SECRET
+              valueFrom: { secretKeyRef: { name: infralio-secrets, key: jwt-secret } }
+            - name: INFRALIO_ENCRYPTION_KEY
+              valueFrom: { secretKeyRef: { name: infralio-secrets, key: encryption-key } }
+            - name: INFRALIO_REDIS_URL
+              valueFrom: { secretKeyRef: { name: infralio-secrets, key: redis-url } }
+            - name: INFRALIO_SMTP_PASSWORD
+              valueFrom: { secretKeyRef: { name: infralio-secrets, key: smtp-password, optional: true } }
+            - name: INFRALIO_METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: infralio-secrets, key: metrics-token, optional: true } }
+          startupProbe: { httpGet: { path: /actuator/health/liveness, port: http }, periodSeconds: 5, failureThreshold: 36 }
+          readinessProbe: { httpGet: { path: /actuator/health/readiness, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /actuator/health/liveness, port: http }, periodSeconds: 20 }
+          resources: { requests: { cpu: 250m, memory: 768Mi }, limits: { memory: 1536Mi } }
+          volumeMounts: [{ name: data, mountPath: /app/data }]
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: infralio-data }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: infralio-backend, namespace: infralio }
+spec:
+  selector: { app: infralio-backend }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: infralio-console, namespace: infralio, labels: { app: infralio-console } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: infralio-console } }
+  template:
+    metadata: { labels: { app: infralio-console } }
+    spec:
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: console
+          image: ghcr.io/your-org/infralio-console:0.1.0
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /, port: http } }
+          resources: { requests: { cpu: 25m, memory: 32Mi }, limits: { memory: 128Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: infralio-console, namespace: infralio }
+spec:
+  selector: { app: infralio-console }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: infralio
+  namespace: infralio
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: infralio-tls
+      hosts: [api.infralio.example.com, console.infralio.example.com]
+  rules:
+    - host: api.infralio.example.com
+      http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: infralio-backend, port: { name: http } } } }] }
+    - host: console.infralio.example.com
+      http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: infralio-console, port: { name: http } } } }] }

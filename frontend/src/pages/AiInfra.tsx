@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { atLeast } from '../api/types';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Field } from '../components/ui';
-import { Json, ProjectScope, Section, Select, Stat, Table, Tabs, TextArea, fmtDate, fmtNum, type Scope } from '../components/kit';
+import { ChoiceField } from '../components/ChoiceMenu';
+import { Json, ProjectScope, Section, Stat, Table, Tabs, TextArea, fmtDate, fmtNum, type Scope } from '../components/kit';
 import { errMsg, useAsync } from '../components/useAsync';
 
 interface Provider { id: string; name: string; kind: string; baseUrl: string; hasKey: boolean; chatModel: string | null; embeddingModel: string | null }
@@ -10,6 +11,10 @@ interface Usage { promptTokens: number; completionTokens: number; requests: numb
 interface Collection { collection: string; chunks: number; updatedAt: string }
 interface Rec { severity: string; title: string; detail: string }
 const sevTone = (s: string) => (s === 'warning' ? 'warn' : s === 'security' ? 'bad' : s === 'ok' ? 'good' : 'neutral') as 'warn' | 'bad' | 'good' | 'neutral';
+const providerKinds = [
+  { value: 'OPENAI_COMPATIBLE', label: 'OpenAI-compatible' },
+  { value: 'ANTHROPIC', label: 'Anthropic' },
+];
 
 export function AiPage() {
   const [tab, setTab] = useState('providers');
@@ -27,7 +32,7 @@ function Providers({ s }: { s: Scope }) {
   const [f, setF] = useState({ name: '', kind: 'OPENAI_COMPATIBLE', baseUrl: 'https://api.openai.com/v1', apiKey: '', chatModel: '', embeddingModel: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [del, setDel] = useState<Provider | null>(null);
   const canWrite = atLeast(s.role, 'ADMIN');
-  const kindChange = (kind: string) => setF({ ...f, kind, baseUrl: kind === 'ANTHROPIC' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1' });
+  const kindChange = (kind: string) => setF((previous) => ({ ...previous, kind, baseUrl: kind === 'ANTHROPIC' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1' }));
   const add = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setErr(null); try { await api(`${s.base}/ai/providers`, { method: 'POST', body: { ...f, apiKey: f.apiKey || null, chatModel: f.chatModel || null, embeddingModel: f.embeddingModel || null } }); setF({ ...f, name: '', apiKey: '' }); await q.reload(); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); } };
   const remove = async () => { if (!del) return; try { await api(`${s.base}/ai/providers/${del.id}`, { method: 'DELETE' }); setDel(null); await q.reload(); } catch (e) { setErr(errMsg(e)); setDel(null); } };
   return (
@@ -39,7 +44,11 @@ function Providers({ s }: { s: Scope }) {
           columns={[{ header: 'Name', render: (p) => p.name }, { header: 'Kind', render: (p) => <Badge>{p.kind}</Badge> }, { header: 'Endpoint', render: (p) => <span className="text-xs">{p.baseUrl}</span> }, { header: 'Chat', render: (p) => p.chatModel ?? '—' }, { header: 'Embeddings', render: (p) => p.embeddingModel ?? '—' }, { header: 'Key', render: (p) => (p.hasKey ? 'stored' : 'none') }, { header: '', className: 'text-right', render: (p) => canWrite && <Button variant="ghost" onClick={() => setDel(p)}>Delete</Button> }]} />
       </Section>
       {canWrite && <Card title="Add provider"><form onSubmit={add} className="space-y-3">
-        <div className="grid gap-3 md:grid-cols-3"><Field label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /><Select label="Kind" value={f.kind} onChange={(e) => kindChange(e.target.value)}><option>OPENAI_COMPATIBLE</option><option>ANTHROPIC</option></Select><Field label="Base URL" value={f.baseUrl} onChange={(e) => setF({ ...f, baseUrl: e.target.value })} required /></div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="Name" className="h-10" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+          <ChoiceField label="Kind" value={f.kind} choices={providerKinds} onChange={kindChange} />
+          <Field label="Base URL" className="h-10" value={f.baseUrl} onChange={(e) => setF({ ...f, baseUrl: e.target.value })} required />
+        </div>
         <div className="grid gap-3 md:grid-cols-3"><Field label="API key" type="password" value={f.apiKey} onChange={(e) => setF({ ...f, apiKey: e.target.value })} autoComplete="off" /><Field label="Default chat model" value={f.chatModel} onChange={(e) => setF({ ...f, chatModel: e.target.value })} /><Field label="Embedding model" value={f.embeddingModel} onChange={(e) => setF({ ...f, embeddingModel: e.target.value })} hint="Anthropic has no embeddings API" /></div>
         <Button type="submit" loading={busy}>Add provider</Button></form></Card>}
       {del && <ConfirmDialog title="Delete provider" message={`Delete "${del.name}"? Apps calling the gateway will get NO_PROVIDER until another is added.`} confirmLabel="Delete" onConfirm={() => void remove()} onCancel={() => setDel(null)} />}

@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, Database, Eye, EyeOff, Flame, Leaf, Loader2, Lock, Save, Search, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, User, X, type LucideIcon } from 'lucide-react';
+import { useId, useState, type FormEvent } from 'react';
+import { Database, Eye, EyeOff, Flame, Leaf, Save, Search, ShieldAlert, ShieldCheck, ShieldOff, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import { atLeast } from '../api/types';
-import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Field } from '../components/ui';
+import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Field, Modal } from '../components/ui';
+import { ChoiceField, type Choice } from '../components/ChoiceMenu';
 import { Json, ProjectScope, Section, Table, TabsLite, TextArea, fmtBytes, fmtDate, type Scope } from '../components/kit';
-import { cn as cx } from '../lib/cn';
 import { errMsg, useAsync } from '../components/useAsync';
 
 interface Conn { id: string; name: string; engine: string; host: string; port: number; databaseName: string | null; username: string | null; sslMode: string | null; status: string | null; lastCheckedAt: string | null }
@@ -16,112 +14,18 @@ interface Relation { table: string; column: string; refTable: string; refColumn:
 interface Backup { id: string; connectionId: string; status: string; sizeBytes: number | null; error: string | null; createdAt: string; finishedAt: string | null }
 interface Migration { version: number; name: string; appliedAt: string }
 
-const ENGINES = [['POSTGRESQL', 5432], ['MONGODB', 27017], ['REDIS', 6379], ['PGVECTOR', 5432], ['OPENSEARCH', 9200]] as const;
-
-const EASE = [0.22, 1, 0.36, 1] as const;
-
-interface SelectOption { value: string; label: string; Icon: LucideIcon }
-
-const ENGINE_OPTIONS: SelectOption[] = [
-  { value: 'POSTGRESQL', label: 'PostgreSQL', Icon: Database },
-  { value: 'MONGODB', label: 'MongoDB', Icon: Leaf },
-  { value: 'REDIS', label: 'Redis', Icon: Flame },
-  { value: 'PGVECTOR', label: 'PGVector', Icon: Sparkles },
-  { value: 'OPENSEARCH', label: 'OpenSearch', Icon: Search },
+const ENGINE_OPTIONS: (Choice & { port: number })[] = [
+  { value: 'POSTGRESQL', label: 'PostgreSQL', port: 5432, icon: <Database size={16} /> },
+  { value: 'MONGODB', label: 'MongoDB', port: 27017, icon: <Leaf size={16} /> },
+  { value: 'REDIS', label: 'Redis', port: 6379, icon: <Flame size={16} /> },
+  { value: 'PGVECTOR', label: 'PGVector', port: 5432, icon: <Sparkles size={16} /> },
+  { value: 'OPENSEARCH', label: 'OpenSearch', port: 9200, icon: <Search size={16} /> },
 ];
-const SSL_OPTIONS: SelectOption[] = [
-  { value: 'require', label: 'Require', Icon: ShieldCheck },
-  { value: 'disable', label: 'Disable', Icon: ShieldOff },
-  { value: 'verify-full', label: 'Verify full', Icon: ShieldAlert },
+const SSL_OPTIONS: Choice[] = [
+  { value: 'require', label: 'Require', icon: <ShieldCheck size={16} /> },
+  { value: 'disable', label: 'Disable', icon: <ShieldOff size={16} /> },
+  { value: 'verify-full', label: 'Verify full', icon: <ShieldAlert size={16} /> },
 ];
-
-/** Visual label + input shared by the connection modal's text fields. */
-function GlowField({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
-  return (
-    <div>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-medium text-slate-500">{label}</label>
-      {children}
-    </div>
-  );
-}
-
-function GlowInput({ icon: Icon, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { icon?: LucideIcon }) {
-  return (
-    <div className="relative">
-      {Icon && <Icon size={15} strokeWidth={1.75} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />}
-      <input {...rest}
-        className={cx(
-          'w-full rounded-lg border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 transition-colors focus:border-brand-500/60',
-          Icon ? 'pl-9' : '', className,
-        )} />
-    </div>
-  );
-}
-
-function PasswordField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <Lock size={15} strokeWidth={1.75} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-      <input id={id} type={show ? 'text' : 'password'} value={value} autoComplete="new-password" placeholder="Enter password..."
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-ink-600 bg-ink-900 py-2.5 pl-9 pr-10 text-sm text-slate-100 placeholder-slate-500 transition-colors focus:border-brand-500/60" />
-      <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 transition-colors hover:text-slate-200">
-        {show ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
-      </button>
-    </div>
-  );
-}
-
-/**
- * Custom dropdown (checkmark, icons, animated open/close), styled with the app's shared
- * ink/slate/brand tokens so it matches every other surface. Keeps a visually hidden native
- * <select> in sync so the field stays a real, labelled, keyboard- and form-tooling-compatible
- * control (existing tests / autofill / screen readers that prefer native semantics), while the
- * visible control is the Radix-powered listbox.
- */
-function PremiumSelect({ id, label, value, options, onChange }: { id: string; label: string; value: string; options: SelectOption[]; onChange: (v: string) => void }) {
-  const current = options.find((o) => o.value === value) ?? options[0];
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-slate-500">{label}</label>
-      <select id={id} tabIndex={-1} className="sr-only" value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.value}</option>)}
-      </select>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <button type="button" aria-label={`${label}: ${current.label}`}
-            className="flex w-full items-center gap-2.5 rounded-lg border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-slate-100 transition-colors hover:border-ink-700 focus:border-brand-500/60 focus:outline-none">
-            <current.Icon size={16} strokeWidth={1.75} className="shrink-0 text-slate-400" />
-            <span className="flex-1 text-left">{current.label}</span>
-            <ChevronDown size={15} strokeWidth={1.75} className="shrink-0 text-slate-500" />
-          </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content align="start" sideOffset={6} className="z-[70]" style={{ width: 'var(--radix-dropdown-menu-trigger-width)' }}>
-            <motion.div initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }}
-              transition={{ duration: 0.14, ease: EASE }}
-              className="surface surface-elevated overflow-hidden rounded-xl p-1.5">
-              {options.map((o) => {
-                const active = o.value === value;
-                return (
-                  <DropdownMenu.Item key={o.value} onSelect={() => onChange(o.value)}
-                    className={cx('flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-none transition-colors',
-                      active ? 'bg-brand-100 text-slate-50' : 'text-slate-300 hover:bg-ink-800 hover:text-slate-100')}>
-                    <o.Icon size={15} strokeWidth={1.75} className={active ? 'text-brand-500' : 'text-slate-500'} />
-                    <span className="flex-1">{o.label}</span>
-                    {active && <Check size={14} strokeWidth={2} className="text-brand-500" />}
-                  </DropdownMenu.Item>
-                );
-              })}
-            </motion.div>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-    </div>
-  );
-}
 
 export function DatabasesPage() {
   return <ProjectScope title="Databases" subtitle="Connect PostgreSQL, MongoDB, Redis, pgvector and OpenSearch. Credentials are encrypted at rest.">{(s) => <Inner s={s} />}</ProjectScope>;
@@ -169,94 +73,64 @@ function Inner({ s }: { s: Scope }) {
 
 function AddConnection({ s, onClose, onDone }: { s: Scope; onClose: () => void; onDone: () => Promise<void> }) {
   const [f, setF] = useState({ name: '', engine: 'POSTGRESQL', host: '', port: '5432', databaseName: '', username: '', password: '', sslMode: 'require' });
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));
-  const setEngine = (engine: string) => { set('engine', engine); set('port', String(ENGINES.find((x) => x[0] === engine)?.[1] ?? 5432)); };
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    dialogRef.current?.querySelector<HTMLElement>('input,button')?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); prev?.focus(); };
-  }, [onClose]);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr(null);
-    try { await api(`${s.base}/databases`, { method: 'POST', body: { ...f, port: Number(f.port), databaseName: f.databaseName || null, username: f.username || null, password: f.password || null } }); await onDone(); }
-    catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const formId = useId();
+  const set = (key: keyof typeof f, value: string) => setF((previous) => ({ ...previous, [key]: value }));
+  const setEngine = (engine: string) => {
+    const port = String(ENGINE_OPTIONS.find((option) => option.value === engine)?.port ?? 5432);
+    setF((previous) => ({ ...previous, engine, port }));
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`${s.base}/databases`, { method: 'POST', body: { ...f, port: Number(f.port), databaseName: f.databaseName || null, username: f.username || null, password: f.password || null } });
+      await onDone();
+    } catch (error) {
+      setErr(errMsg(error));
+    } finally {
+      setBusy(false);
+    }
   };
   const invalid = !f.name.trim() || !f.host.trim();
   return (
-    <AnimatePresence>
-      <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
-        onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-        <motion.div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Add database connection"
-          initial={{ opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6, scale: 0.98 }}
-          transition={{ duration: 0.2, ease: EASE }}
-          className="surface surface-elevated relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl">
-          <form onSubmit={submit} className="relative">
-            <div className="flex items-start gap-3.5 border-b border-ink-700 px-6 py-5">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-signature-from to-signature-to">
-                <Database size={18} strokeWidth={1.75} className="text-btn-text" />
-              </div>
-              <div className="min-w-0 flex-1 pt-0.5">
-                <h2 className="text-base font-semibold text-slate-50">Add Database Connection</h2>
-                <p className="mt-0.5 text-sm text-slate-400">Configure your database connection details</p>
-              </div>
-              <button type="button" onClick={onClose} aria-label="Close"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 transition-colors hover:bg-ink-800 hover:text-slate-100">
-                <X size={16} strokeWidth={1.75} />
-              </button>
-            </div>
-
-            <div className="space-y-4 px-6 py-5">
-              <GlowField label="Name" htmlFor="conn-name">
-                <GlowInput id="conn-name" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter connection name..." required />
-              </GlowField>
-
-              <PremiumSelect id="conn-engine" label="Engine" value={f.engine} options={ENGINE_OPTIONS} onChange={setEngine} />
-
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
-                  <GlowField label="Host" htmlFor="conn-host"><GlowInput id="conn-host" value={f.host} onChange={(e) => set('host', e.target.value)} placeholder="e.g. db.internal" required /></GlowField>
-                </div>
-                <GlowField label="Port" htmlFor="conn-port"><GlowInput id="conn-port" type="number" value={f.port} onChange={(e) => set('port', e.target.value)} required /></GlowField>
-              </div>
-
-              <GlowField label="Database / index prefix" htmlFor="conn-db">
-                <GlowInput id="conn-db" value={f.databaseName} onChange={(e) => set('databaseName', e.target.value)} placeholder="Optional" />
-              </GlowField>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <GlowField label="Username" htmlFor="conn-username">
-                  <GlowInput id="conn-username" icon={User} value={f.username} onChange={(e) => set('username', e.target.value)} placeholder="Enter username..." autoComplete="off" />
-                </GlowField>
-                <GlowField label="Password" htmlFor="conn-password">
-                  <PasswordField id="conn-password" value={f.password} onChange={(v) => set('password', v)} />
-                </GlowField>
-              </div>
-
-              <PremiumSelect id="conn-ssl" label="SSL mode" value={f.sslMode} options={SSL_OPTIONS} onChange={(v) => set('sslMode', v)} />
-
-              {err && <ErrorBanner message={err} />}
-            </div>
-
-            <div className="flex justify-end gap-2.5 border-t border-ink-700 px-6 py-4">
-              <button type="button" onClick={onClose}
-                className="rounded-lg border border-ink-700 bg-transparent px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-ink-800 hover:text-slate-100">
-                Cancel
-              </button>
-              <motion.button type="submit" disabled={invalid || busy} whileTap={invalid || busy ? undefined : { scale: 0.97 }}
-                className="inline-flex items-center gap-2 rounded-lg bg-btn-bg px-4 py-2 text-sm font-medium text-btn-text shadow-[inset_0_1px_0_rgb(255_255_255_/_0.15)] transition-colors hover:bg-btn-hover disabled:cursor-not-allowed disabled:opacity-40">
-                {busy ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} strokeWidth={1.75} />}
-                {busy ? 'Saving…' : 'Save'}
-              </motion.button>
-            </div>
-          </form>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
+    <Modal title="Add Database Connection" description="Configure your database connection details" className="console-dialog-indigo-edge max-w-lg"
+      scrollClassName="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" onClose={onClose}
+      footer={<div className="flex justify-end gap-2">
+        <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
+        <Button type="submit" form={formId} disabled={invalid} loading={busy}>
+          {!busy && <Save size={15} aria-hidden="true" />}{busy ? 'Saving…' : 'Save'}
+        </Button>
+      </div>}
+    >
+      <form id={formId} onSubmit={submit} className="space-y-2">
+        <Field label="Name" id="conn-name" className="h-10" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter connection name..." required />
+        <ChoiceField label="Engine" value={f.engine} choices={ENGINE_OPTIONS} onChange={setEngine} />
+        <div className="grid grid-cols-3 gap-3">
+          <div className="col-span-2">
+            <Field label="Host" id="conn-host" className="h-10" value={f.host} onChange={(e) => set('host', e.target.value)} placeholder="e.g. db.internal" required />
+          </div>
+          <Field label="Port" id="conn-port" className="h-10" type="number" value={f.port} onChange={(e) => set('port', e.target.value)} required />
+        </div>
+        <Field label="Database / index prefix" id="conn-db" className="h-10" value={f.databaseName} onChange={(e) => set('databaseName', e.target.value)} placeholder="Optional" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Username" id="conn-username" className="h-10" value={f.username} onChange={(e) => set('username', e.target.value)} placeholder="Enter username..." autoComplete="off" />
+          <div className="relative">
+            <Field label="Password" id="conn-password" className="h-10 pr-10" type={showPassword ? 'text' : 'password'} value={f.password}
+              onChange={(e) => set('password', e.target.value)} placeholder="Enter password..." autoComplete="new-password" />
+            <Button type="button" variant="ghost" className="absolute bottom-1 right-1 size-8 px-0"
+              aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((show) => !show)}>
+              {showPassword ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+            </Button>
+          </div>
+        </div>
+        <ChoiceField label="SSL mode" value={f.sslMode} choices={SSL_OPTIONS} onChange={(value) => set('sslMode', value)} />
+        {err && <ErrorBanner message={err} />}
+      </form>
+    </Modal>
   );
 }
 
@@ -338,7 +212,7 @@ function Migrations({ s, conn }: { s: Scope; conn: Conn }) {
   if (conn.engine !== 'POSTGRESQL' && conn.engine !== 'PGVECTOR') return <p className="text-sm text-slate-500">Versioned migrations are available for PostgreSQL connections.</p>;
   return (
     <div className="space-y-4">
-      <Table rows={list.data ?? []} rowKey={(m) => String(m.version)} empty={<p className="text-sm text-slate-500">No migrations applied through NEXORA yet.</p>}
+      <Table rows={list.data ?? []} rowKey={(m) => String(m.version)} empty={<p className="text-sm text-slate-500">No migrations applied through Infralio yet.</p>}
         columns={[{ header: 'Version', render: (m) => m.version }, { header: 'Name', render: (m) => m.name }, { header: 'Applied', render: (m) => fmtDate(m.appliedAt) }]} />
       {canWrite && (
         <form onSubmit={apply} className="space-y-3 rounded-xl border border-ink-700 p-4">

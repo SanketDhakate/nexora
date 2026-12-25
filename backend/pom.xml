@@ -10,11 +10,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.nexora</groupId>
-    <artifactId>nexora-platform</artifactId>
+    <groupId>com.infralio</groupId>
+    <artifactId>infralio-platform</artifactId>
     <version>0.1.0-SNAPSHOT</version>
-    <name>nexora-platform</name>
-    <description>NEXORA control plane (modular monolith)</description>
+    <name>Infralio</name>
+    <description>Infralio control plane (modular monolith)</description>
 
     <properties>
         <java.version>25</java.version>

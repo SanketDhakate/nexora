@@ -1,7 +1,7 @@
-export class NexoraError extends Error {
+export class InfralioError extends Error {
   status: number; code: string; fieldErrors?: Record<string, string>;
 }
-export interface NexoraOptions { apiKey: string; baseUrl?: string; fetch?: typeof fetch; timeoutMs?: number; retries?: number }
+export interface InfralioOptions { apiKey: string; baseUrl?: string; fetch?: typeof fetch; timeoutMs?: number; retries?: number }
 export interface DbRequest { target?: string; operation: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE' | 'RAW_READ' | 'RAW_WRITE' | 'COMMAND'; filter?: Record<string, unknown>; values?: Record<string, unknown>; limit?: number; statement?: string; params?: unknown[]; command?: string[] }
 export interface DbResult { data: unknown; rule: string; connectionId: string; cached: boolean; failover: boolean; latencyMs: number }
 export interface StorageObject { key: string; size: number; contentType: string | null; createdAt: string }
@@ -9,8 +9,8 @@ export interface AuthSession { accessToken: string; expiresInSeconds: number; us
 export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
 export interface ChatResult { content: string; model: string; usage: { promptTokens: number; completionTokens: number } }
 
-export class Nexora {
-  constructor(opts: NexoraOptions);
+export class Infralio {
+  constructor(opts: InfralioOptions);
   db: { query(r: DbRequest): Promise<DbResult>; select(target: string, o?: { filter?: Record<string, unknown>; limit?: number }): Promise<DbResult>; insert(target: string, values: Record<string, unknown>): Promise<DbResult>; update(target: string, filter: Record<string, unknown>, values: Record<string, unknown>): Promise<DbResult>; delete(target: string, filter: Record<string, unknown>): Promise<DbResult>; sql(statement: string, params?: unknown[]): Promise<DbResult>; exec(statement: string, params?: unknown[]): Promise<DbResult> };
   cache: { get(key: string): Promise<string | null>; set(key: string, value: string, ttlSeconds?: number): Promise<void>; delete(key: string): Promise<void> };
   storage: { upload(key: string, data: Blob | Uint8Array | string, o?: { contentType?: string }): Promise<StorageObject>; list(prefix?: string): Promise<StorageObject[]>; download(key: string): Promise<Uint8Array>; delete(key: string): Promise<void>; signedUrl(key: string, expiresInSeconds?: number): Promise<{ url: string; expiresAt: string }> };
@@ -23,4 +23,4 @@ export class Nexora {
   auth: { signUp(email: string, password: string, displayName?: string): Promise<AuthSession>; signIn(email: string, password: string): Promise<AuthSession>; verify(token: string): Promise<{ valid: boolean; userId: string; email: string }> };
   ai: { chat(r: { messages: ChatMessage[]; provider?: string; model?: string; maxTokens?: number; temperature?: number }): Promise<ChatResult>; embed(input: string | string[], provider?: string): Promise<{ embeddings: number[][]; dimensions: number }>; ingest(text: string, o?: { collection?: string; metadata?: unknown; provider?: string }): Promise<{ collection: string; chunks: number }>; search(query: string, o?: { collection?: string; topK?: number; answer?: boolean; provider?: string }): Promise<{ matches: { id: string; score: number; content: string; metadata: unknown }[]; answer?: string }> };
 }
-export default Nexora;
+export default Infralio;

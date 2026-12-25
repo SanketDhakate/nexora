@@ -1,12 +1,29 @@
 import { useState, type FormEvent } from 'react';
+import { Bell, Mail, MessageSquare } from 'lucide-react';
 import { api } from '../api/client';
 import { atLeast } from '../api/types';
 import { Badge, Button, Card, ConfirmDialog, ErrorBanner, Field } from '../components/ui';
-import { Section, Select, Table, TextArea, Tabs, fmtDate, ProjectScope, type Scope } from '../components/kit';
+import { Section, Table, TextArea, Tabs, fmtDate, ProjectScope, type Scope } from '../components/kit';
+import { ChoiceMenu } from '../components/ChoiceMenu';
 import { errMsg, useAsync } from '../components/useAsync';
 
 interface Template { id: string; name: string; channel: string; subject: string | null; body: string; createdAt: string }
 interface Delivery { id: string; channel: string; recipient: string; subject: string | null; status: string; attempts: number; lastError: string | null; createdAt: string; sentAt: string | null }
+
+const channels = [
+  { value: 'EMAIL', label: 'Email', description: 'Send to an email address', icon: <Mail size={16} /> },
+  { value: 'SMS', label: 'SMS', description: 'Send a text message to a phone number', icon: <MessageSquare size={16} /> },
+  { value: 'PUSH', label: 'Push', description: 'Send through the configured push webhook', icon: <Bell size={16} /> },
+];
+
+function ChannelField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium text-slate-200">Channel</p>
+      <ChoiceMenu label="Channel" value={value} choices={channels} onChange={onChange} />
+    </div>
+  );
+}
 
 export function NotificationsPage() {
   const [tab, setTab] = useState('deliveries');
@@ -53,7 +70,10 @@ function Templates({ s }: { s: Scope }) {
       {canWrite && (
         <Card title="New template">
           <form onSubmit={create} className="space-y-3">
-            <div className="grid gap-3 md:grid-cols-2"><Field label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /><Select label="Channel" value={f.channel} onChange={(e) => setF({ ...f, channel: e.target.value })}><option>EMAIL</option><option>SMS</option><option>PUSH</option></Select></div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label="Name" className="h-10" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+              <ChannelField value={f.channel} onChange={(channel) => setF({ ...f, channel })} />
+            </div>
             <Field label="Subject" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
             <TextArea label="Body" rows={5} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} required />
             <Button type="submit" loading={busy}>Create template</Button>
@@ -81,8 +101,17 @@ function Send({ s }: { s: Scope }) {
   return (
     <Card title="Send a notification">
       <form onSubmit={send} className="max-w-xl space-y-3">
-        <div className="grid gap-3 md:grid-cols-2"><Select label="Channel" value={f.channel} onChange={(e) => setF({ ...f, channel: e.target.value })}><option>EMAIL</option><option>SMS</option><option>PUSH</option></Select><Field label="To" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} required /></div>
-        <Select label="Template (optional)" value={f.template} onChange={(e) => setF({ ...f, template: e.target.value })}><option value="">None — write a message</option>{(tpl.data ?? []).filter((t) => t.channel === f.channel).map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}</Select>
+        <div className="grid gap-3 md:grid-cols-2">
+          <ChannelField value={f.channel} onChange={(channel) => setF((previous) => channel === previous.channel ? previous : { ...previous, channel, template: '' })} />
+          <Field label="To" className="h-10" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} required />
+        </div>
+        <div>
+          <p className="mb-1.5 text-sm font-medium text-slate-200">Template (optional)</p>
+          <ChoiceMenu label="Template" value={f.template} onChange={(template) => setF({ ...f, template })} choices={[
+            { value: '', label: 'Write a message' },
+            ...(tpl.data ?? []).filter((t) => t.channel === f.channel).map((t) => ({ value: t.name, label: t.name })),
+          ]} />
+        </div>
         {!f.template && <><Field label="Subject" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /><TextArea label="Body" rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} required /></>}
         <TextArea label="Variables (JSON)" mono rows={2} value={f.vars} onChange={(e) => setF({ ...f, vars: e.target.value })} />
         {err && <ErrorBanner message={err} />}{ok && <p className="text-sm text-good">{ok}</p>}

@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { GitBranch, Layers, Link2, Rocket } from 'lucide-react';
 import { api } from '../api/client';
 import { atLeast } from '../api/types';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Field, Modal } from '../components/ui';
-import { SecretModal, ProjectScope, Section, Select, Table, Tabs, fmtDate, type Scope } from '../components/kit';
+import { SecretModal, ProjectScope, Section, Table, Tabs, fmtDate, type Scope } from '../components/kit';
+import { ChoiceField } from '../components/ChoiceMenu';
 import { errMsg, useAsync } from '../components/useAsync';
 
 interface Env { id: string; name: string; kind: string }
@@ -57,14 +59,24 @@ function NewDeploy({ s, envs, ints, onClose, onDone }: { s: Scope; envs: Env[]; 
     catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
   };
   return (
-    <Modal title="New deployment" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
+    <Modal title="New deployment" description="Choose a target and how Infralio should receive deployment status." className="console-dialog-indigo-edge" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
         <Field label="Version" value={f.version} onChange={(e) => setF({ ...f, version: e.target.value })} placeholder="1.4.2" required />
-        <Select label="Environment" value={f.environmentId} onChange={(e) => setF({ ...f, environmentId: e.target.value })}><option value="">None</option>{envs.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.kind})</option>)}</Select>
-        <Select label="CI integration" value={f.integrationId} onChange={(e) => setF({ ...f, integrationId: e.target.value })}><option value="">None — report status via callback URL</option>{ints.map((i) => <option key={i.id} value={i.id}>{i.displayName} ({i.provider})</option>)}</Select>
-        <div className="grid grid-cols-2 gap-3"><Field label="Commit SHA" value={f.commitSha} onChange={(e) => setF({ ...f, commitSha: e.target.value })} /><Field label="Git ref" value={f.ref} onChange={(e) => setF({ ...f, ref: e.target.value })} placeholder="main" /></div>
+        <ChoiceField label="Environment" value={f.environmentId} onChange={(environmentId) => setF({ ...f, environmentId })} choices={[
+          { value: '', label: 'No environment' },
+          ...envs.map((env) => ({ value: env.id, label: env.name, icon: <Layers size={16} />,
+            description: env.kind === 'PRODUCTION' ? 'Production · Admin required' : env.kind.toLowerCase() })),
+        ]} />
+        <ChoiceField label="CI integration" value={f.integrationId} onChange={(integrationId) => setF({ ...f, integrationId })} choices={[
+          { value: '', label: 'Status callback URL', description: 'Report status from your own CI system', icon: <Link2 size={16} /> },
+          ...ints.map((integration) => ({ value: integration.id, label: integration.displayName, description: integration.provider, icon: <GitBranch size={16} /> })),
+        ]} />
+        <fieldset className="rounded-xl border border-ink-700 p-3">
+          <legend className="px-1.5 text-xs font-semibold text-slate-200">Source reference (optional)</legend>
+          <div className="grid gap-3 sm:grid-cols-2"><Field label="Commit SHA" value={f.commitSha} onChange={(e) => setF({ ...f, commitSha: e.target.value })} /><Field label="Git ref" value={f.ref} onChange={(e) => setF({ ...f, ref: e.target.value })} placeholder="main" /></div>
+        </fieldset>
         {err && <ErrorBanner message={err} />}
-        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Deploy</Button></div>
+        <div className="flex justify-end gap-2 border-t border-ink-700 pt-4"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>{!busy && <Rocket size={16} aria-hidden="true" />} Deploy</Button></div>
       </form>
     </Modal>
   );
@@ -81,7 +93,7 @@ function Domains({ s }: { s: Scope }) {
     <>
       {err && <div className="mb-3"><ErrorBanner message={err} /></div>}{note && <p className="mb-3 text-sm text-warn">{note}</p>}
       <Section title="Custom domains" state={q}>
-        <p className="mb-3 text-xs text-slate-500">Prove ownership by adding a DNS TXT record at <code>_nexora-verify.&lt;hostname&gt;</code> containing the token, then press Verify. TLS certificates are issued by your ingress / cert-manager once the hostname points at it.</p>
+        <p className="mb-3 text-xs text-slate-500">Prove ownership by adding a DNS TXT record at <code>_infralio-verify.&lt;hostname&gt;</code> containing the token, then press Verify. TLS certificates are issued by your ingress / cert-manager once the hostname points at it.</p>
         <Table rows={q.data ?? []} rowKey={(d) => d.id} empty={<p className="text-sm text-slate-500">No domains.</p>}
           columns={[{ header: 'Hostname', render: (d) => d.hostname }, { header: 'Ownership', render: (d) => <Badge tone={d.verified ? 'good' : 'warn'}>{d.verified ? 'verified' : 'pending'}</Badge> },
             { header: 'TXT value', render: (d) => d.verified ? '' : <code className="break-all text-xs">{d.verificationToken}</code> }, { header: '', className: 'text-right', render: (d) => canWrite && <span className="flex justify-end gap-1">{!d.verified && <Button variant="secondary" onClick={() => void verify(d)}>Verify</Button>}<Button variant="ghost" onClick={() => setDel(d)}>Remove</Button></span> }]} />

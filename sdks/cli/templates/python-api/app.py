@@ -1,11 +1,11 @@
-"""Minimal HTTP service using the NEXORA Python SDK (pip install nexora-sdk)."""
+"""Minimal HTTP service using the Infralio Python SDK (pip install infralio-sdk)."""
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from nexora import Nexora
+from infralio import Infralio
 
-n = Nexora(os.environ["NEXORA_API_KEY"], os.environ.get("NEXORA_URL", "http://localhost:8080"))
+n = Infralio(os.environ["INFRALIO_API_KEY"], os.environ.get("INFRALIO_URL", "http://localhost:8080"))
 
 
 class H(BaseHTTPRequestHandler):

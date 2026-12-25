@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export type Theme = 'dark' | 'light';
-const STORAGE_KEY = 'nexora.theme';
+const STORAGE_KEY = 'infralio.theme';
 
 function initialTheme(): Theme {
   if (typeof document !== 'undefined' && (document.documentElement.dataset.theme === 'light' || document.documentElement.dataset.theme === 'dark')) {

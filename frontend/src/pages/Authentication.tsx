@@ -115,7 +115,7 @@ function Account() {
         ) : (
           <div className="space-y-3"><p className="text-sm text-slate-400">Protect your account with a time-based one-time code.</p><Button onClick={() => void begin()}>Set up 2FA</Button></div>
         )}
-        {(sec.data?.oauthProviders ?? []).length > 0 && <p className="mt-4 text-xs text-slate-500">Linked sign-in providers: {sec.data!.oauthProviders.join(', ')}. Provider sign-in does not use NEXORA 2FA.</p>}
+        {(sec.data?.oauthProviders ?? []).length > 0 && <p className="mt-4 text-xs text-slate-500">Linked sign-in providers: {sec.data!.oauthProviders.join(', ')}. Provider sign-in does not use Infralio 2FA.</p>}
       </Section>
       <Section title="Active sessions" state={sessions}>
         <Table rows={sessions.data ?? []} rowKey={(x) => x.id} empty={<p className="text-sm text-slate-500">No active sessions.</p>}

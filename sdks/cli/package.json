@@ -1,12 +1,12 @@
 {
-  "name": "@nexora/cli",
+  "name": "@infralio/cli",
   "version": "0.1.0",
-  "description": "NEXORA command line interface",
+  "description": "Infralio command line interface",
   "type": "module",
-  "bin": { "nexora": "bin/nexora.js" },
+  "bin": { "infralio": "bin/infralio.js" },
   "files": ["bin", "src", "templates"],
   "engines": { "node": ">=18" },
-  "dependencies": { "@nexora/sdk": "file:../js" },
+  "dependencies": { "@infralio/sdk": "file:../js" },
   "scripts": { "test": "node --test" },
   "license": "Apache-2.0"
 }

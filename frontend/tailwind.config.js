@@ -28,15 +28,16 @@ export default {
           850: 'rgb(var(--bg-surface-elevated) / <alpha-value>)', // modals, popovers
           800: 'rgb(var(--bg-hover) / <alpha-value>)', // secondary background / hover background
           700: 'rgb(var(--border-primary) / <alpha-value>)',
-          600: 'rgb(var(--border-primary) / <alpha-value>)',
+          600: 'rgb(var(--border-control, var(--border-primary)) / <alpha-value>)',
         },
+        field: 'rgb(var(--bg-input, var(--bg-surface)) / <alpha-value>)',
         ink_text: {
           primary: 'rgb(var(--text-primary) / <alpha-value>)',
           secondary: 'rgb(var(--text-secondary) / <alpha-value>)',
           muted: 'rgb(var(--text-muted) / <alpha-value>)',
           inverted: 'rgb(var(--text-inverted) / <alpha-value>)',
         },
-        // True monochrome: no hue accent — every interactive/selected state uses this near-white/gray scale.
+        // Accent and selection colors for interactive elements.
         brand: {
           100: 'rgb(var(--nav-active-bg) / <alpha-value>)',
           300: 'rgb(var(--text-muted) / <alpha-value>)',
@@ -47,7 +48,7 @@ export default {
         },
         accent2: 'rgb(var(--text-secondary) / <alpha-value>)',
         blush: 'rgb(var(--text-muted) / <alpha-value>)',
-        // The one signature mark (logo, avatar) — pops off the surrounding surface, still monochrome.
+        // Gradient for the logo and avatar.
         signature: { from: 'rgb(var(--signature-from) / <alpha-value>)', to: 'rgb(var(--signature-to) / <alpha-value>)' },
         // Button tokens — primary/accent share one pair; secondary is just the themed surface.
         btn: {
@@ -58,16 +59,17 @@ export default {
         good: 'rgb(var(--status-success) / <alpha-value>)',
         warn: 'rgb(var(--status-warning) / <alpha-value>)',
         bad: 'rgb(var(--status-error) / <alpha-value>)',
+        'danger-button': 'rgb(var(--danger-button, var(--status-error)) / <alpha-value>)',
         info: 'rgb(var(--status-info) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        sans: ['var(--console-ui-font)'],
+        mono: ['var(--console-code-font)'],
       },
       fontSize: {
         xs: ['12px', '16px'],
-        sm: ['13.5px', '20px'],
-        base: ['15px', '23px'],
+        sm: ['0.875rem', '1.25rem'],
+        base: ['1rem', '1.5rem'],
       },
       boxShadow: {
         card: '0 1px 2px rgba(9,9,10,0.04), 0 1px 1px rgba(9,9,10,0.03)',

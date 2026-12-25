@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useOrg } from '../auth/OrgContext';
 import { Button, ErrorBanner, Field } from '../components/ui';
 import { errMsg } from '../components/useAsync';
+import { AccessLayout } from '../components/AccessLayout';
 
 export function CreateOrgPage() {
   const { reload } = useOrg(); const { logout } = useAuth();
@@ -14,15 +15,13 @@ export function CreateOrgPage() {
     try { const o = await api<Org>('/orgs', { method: 'POST', body: { name } }); await reload(o.id); } catch (x) { setError(errMsg(x)); } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-ink-700 bg-ink-850 p-6">
-        <h1 className="text-base font-medium text-slate-50">Create your organization</h1>
-        <p className="text-sm text-slate-400">Organizations own projects, members and billing.</p>
+    <AccessLayout title="Create your organization" description="Give your team a shared workspace for projects, access, and billing."
+      footer={<button type="button" className="font-medium text-brand-500 hover:underline" onClick={() => void logout()}>Sign out</button>}>
+      <form onSubmit={submit} className="space-y-4">
         {error && <ErrorBanner message={error} />}
         <Field label="Organization name" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         <Button type="submit" loading={busy} className="w-full">Create organization</Button>
-        <Button type="button" variant="ghost" className="w-full" onClick={() => void logout()}>Sign out</Button>
       </form>
-    </div>
+    </AccessLayout>
   );
 }
