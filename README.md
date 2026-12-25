@@ -4,6 +4,8 @@ Modular developer infrastructure platform — databases, a smart data router, au
 notifications, workflows, deployments, observability, AI infrastructure and billing — from one codebase that runs
 as a cloud service or self-hosted. Spring Boot 3 / Java 25 backend, React + TypeScript console, PostgreSQL control plane.
 
+**Live demo:** https://16-4-199-132.sslip.io ([API docs](https://16-4-199-132.sslip.io/swagger-ui/index.html)). Please don't enter real data or credentials.
+
 See [Verification status](#verification-status) for the environments and workflows that have been checked.
 
 Existing installations and SDKs continue to use their current package names, `INFRALIO_*` configuration and API identifiers.
@@ -26,6 +28,9 @@ docker compose --profile s3 --profile observability up   # + MinIO, Prometheus, 
 
 ## Kubernetes / Terraform
 `deploy/helm/infralio` (chart), `deploy/k8s/infralio.yaml` (plain manifests), `deploy/terraform` (Helm release + generated secrets). PostgreSQL and Redis are external.
+
+## AWS demo server
+`deploy/aws/launch.sh` creates one EC2 instance that builds this repository and serves it over HTTPS through Caddy. Sign in with `aws login` first; the server costs money while it runs. Stopping and starting it changes its address.
 
 ## Local development
 ```bash
@@ -57,14 +62,14 @@ For password recovery, set `INFRALIO_CONSOLE_URL` to the public console URL and 
 | TOTP | RFC 6238 test vectors verified with a standalone harness |
 | Backend Java | Compiled with Maven and started against local PostgreSQL 16 on Windows. The API health endpoint returned `UP`, and the Vite proxy served the OpenAPI document. |
 | Backend tests | All 69 tests passed with `mvn -o test` on Windows, using a fresh PostgreSQL 16 test database for integration tests. Flyway applied all eight migrations. |
-| Docker Compose | `docker compose config` validates (with and without profiles); images never built, stack never started |
+| Docker Compose | Images built and the default stack (PostgreSQL, Redis, backend, console) runs on one AWS EC2 server. The browser onboarding test passes against it over HTTPS. The `s3` and `observability` profiles have not been started |
 | Helm / K8s / Terraform | Written, **never rendered or applied** (no helm/kubectl/terraform available). K8s YAML parses |
 | External services | No real SMTP, Twilio, GitHub/GitLab, S3/MinIO, or AI-provider calls have been exercised |
 
-## Buyer evaluation
+## Try it
 
-1. Start with a clean PostgreSQL database and follow the local development steps. Register an account in the console and create an organization and project.
-2. Open the project and create an API key with `cache:read` and `cache:write`. Use it in the `X-API-Key` header to `PUT /data/v1/cache/buyer-demo` with JSON `{"value":"hello"}`, then `GET` the same URL. Expect HTTP 204 for the write and HTTP 200 with `hello` for the read. See the [API reference](docs/API.md) for more routes and scopes.
-3. Create a separate organization and project with a second account. A key with `cache:read` from that project should get HTTP 404 at the same cache path. The second account should also get HTTP 404 when requesting the first organization's project through the console API.
+1. Register an account in the console and create an organization and project.
+2. In the project, choose **Create test key**, then **Run test request**. It writes and reads a value through the data API with a real API key.
+3. Check tenant isolation: a key from a second account's project gets HTTP 404 for the first project's cache entries. See the [API reference](docs/API.md) for more routes and scopes.
 
-The source includes the console, backend, database migrations, SDKs, CLI, CI, and deployment definitions. Paid upgrades require a payment provider integration. Keep local databases, environment files, and secrets outside the handoff. Confirm ownership of the source and assets, third-party license obligations, and any additional assets included in the transfer before offering the codebase for sale.
+Paid upgrades are not available yet; they need a payment provider integration.
