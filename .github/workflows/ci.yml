@@ -14,13 +14,39 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      NEXORA_TEST_DB_URL: jdbc:postgresql://localhost:5432/postgres
+      INFRALIO_TEST_DB_URL: jdbc:postgresql://localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 25, cache: maven }
       - run: mvn -B verify
         working-directory: backend
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - name: Browser onboarding test
+        working-directory: frontend
+        env:
+          INFRALIO_DB_URL: jdbc:postgresql://127.0.0.1:5432/postgres
+          INFRALIO_DB_USER: postgres
+          INFRALIO_DB_PASSWORD: postgres
+          INFRALIO_API_URL: http://127.0.0.1:8080
+          INFRALIO_CONSOLE_URL: http://127.0.0.1:5173
+          INFRALIO_CORS_ORIGINS: http://127.0.0.1:5173
+          INFRALIO_E2E_URL: http://127.0.0.1:5173
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+          export INFRALIO_JWT_SECRET="$(openssl rand -base64 48)"
+          export INFRALIO_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          java -jar ../backend/target/infralio-platform-*.jar > "$RUNNER_TEMP/backend.log" 2>&1 &
+          backend_pid=$!
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/console.log" 2>&1 &
+          console_pid=$!
+          trap 'kill "$backend_pid" "$console_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 40 --retry-all-errors --retry-delay 1 --max-time 3 "$INFRALIO_API_URL/actuator/health"
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 "$INFRALIO_CONSOLE_URL/api/v1/auth/oauth/providers"
+          npm run test:e2e
       - name: Dependency vulnerability scan
         run: mvn -B -Psecurity -DskipTests verify
         working-directory: backend
@@ -57,7 +83,7 @@ jobs:
         working-directory: sdks/cli
       - run: python -m unittest discover -s tests
         working-directory: sdks/python
-      - run: mkdir -p /tmp/o && javac --release 17 -d /tmp/o $(find src -name '*.java') && java -cp /tmp/o com.nexora.sdk.SdkTest
+      - run: mkdir -p /tmp/o && javac --release 17 -d /tmp/o $(find src -name '*.java') && java -cp /tmp/o com.infralio.sdk.SdkTest
         working-directory: sdks/java
 
   deploy-config:
@@ -68,10 +94,10 @@ jobs:
       - name: Compose
         run: |
           cp .env.example .env
-          printf 'REDIS_PASSWORD=x\nNEXORA_S3_ACCESS_KEY=a\nNEXORA_S3_SECRET_KEY=bbbbbbbb\nNEXORA_METRICS_TOKEN=0123456789abcdef\nGRAFANA_ADMIN_PASSWORD=x\n' >> .env
+          printf 'REDIS_PASSWORD=x\nINFRALIO_S3_ACCESS_KEY=a\nINFRALIO_S3_SECRET_KEY=bbbbbbbb\nINFRALIO_METRICS_TOKEN=0123456789abcdef\nGRAFANA_ADMIN_PASSWORD=x\n' >> .env
           docker compose --env-file .env --profile s3 --profile observability config -q
       - name: Helm lint and render
         run: |
-          helm lint deploy/helm/nexora
-          helm template t deploy/helm/nexora > /dev/null
-          helm template t deploy/helm/nexora --set backend.replicas=3 --set storage.type=s3 > /dev/null
+          helm lint deploy/helm/infralio
+          helm template t deploy/helm/infralio > /dev/null
+          helm template t deploy/helm/infralio --set backend.replicas=3 --set storage.type=s3 > /dev/null

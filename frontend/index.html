@@ -3,14 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <title>NEXORA Console</title>
+    <meta name="description" content="Manage your projects, databases, APIs, and team access in the Infralio infrastructure console." />
+    <title>Infralio Console</title>
     <script>
       (function () {
         try {
-          var stored = localStorage.getItem('nexora.theme');
+          var stored = localStorage.getItem('infralio.theme');
           var theme = stored === 'light' || stored === 'dark' ? stored
             : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
           document.documentElement.dataset.theme = theme;

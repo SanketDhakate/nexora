@@ -1,12 +1,12 @@
 /**
- * NEXORA JavaScript SDK. Zero dependencies; uses the platform `fetch` (Node 18+, browsers, Deno, Bun).
+ * Infralio JavaScript SDK. Zero dependencies; uses the platform `fetch` (Node 18+, browsers, Deno, Bun).
  * Never ship an API key with write scopes to a browser — use a key limited to the scopes the client needs.
  */
 
-export class NexoraError extends Error {
+export class InfralioError extends Error {
   constructor(status, code, message, fieldErrors) {
     super(message);
-    this.name = 'NexoraError';
+    this.name = 'InfralioError';
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
@@ -17,7 +17,7 @@ const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const backoff = (n) => Math.min(200 * 2 ** n, 2000);
 
-export class Nexora {
+export class Infralio {
   /** @param {{apiKey: string, baseUrl?: string, fetch?: typeof fetch, timeoutMs?: number, retries?: number}} opts */
   constructor(opts) {
     if (!opts || !opts.apiKey) throw new TypeError('apiKey is required');
@@ -60,7 +60,7 @@ export class Nexora {
       } catch (e) {
         clearTimeout(timer);
         if (idempotent && attempt < this.retries) { await sleep(backoff(attempt++)); continue; }
-        throw new NexoraError(0, 'NETWORK_ERROR', e?.name === 'AbortError' ? 'Request timed out' : String(e?.message ?? e));
+        throw new InfralioError(0, 'NETWORK_ERROR', e?.name === 'AbortError' ? 'Request timed out' : String(e?.message ?? e));
       }
       clearTimeout(timer);
       if (res.ok) {
@@ -77,7 +77,7 @@ export class Nexora {
       }
       let err = {};
       try { err = await res.json(); } catch { /* non-JSON error body */ }
-      throw new NexoraError(res.status, err.code ?? `HTTP_${res.status}`, err.detail ?? res.statusText, err.errors);
+      throw new InfralioError(res.status, err.code ?? `HTTP_${res.status}`, err.detail ?? res.statusText, err.errors);
     }
   }
 }
@@ -99,7 +99,7 @@ class Cache {
   /** @returns {Promise<string|null>} null when the key does not exist */
   async get(key) {
     try { return (await this.c._request('GET', `/data/v1/cache/${enc(key)}`)).value; }
-    catch (e) { if (e instanceof NexoraError && e.status === 404) return null; throw e; }
+    catch (e) { if (e instanceof InfralioError && e.status === 404) return null; throw e; }
   }
   set(key, value, ttlSeconds) { return this.c._request('PUT', `/data/v1/cache/${enc(key)}`, { body: { value, ttlSeconds } }); }
   delete(key) { return this.c._request('DELETE', `/data/v1/cache/${enc(key)}`); }
@@ -180,4 +180,4 @@ class Ai {
   search(query, { collection, topK, answer, provider } = {}) { return this.c._request('POST', '/data/v1/ai/documents/query', { body: { query, collection, topK, answer, provider } }); }
 }
 
-export default Nexora;
+export default Infralio;

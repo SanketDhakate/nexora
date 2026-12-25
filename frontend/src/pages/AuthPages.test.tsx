@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '../api/client';
 import { AuthProvider } from '../auth/AuthContext';
-import { LoginPage, OAuthCallbackPage, RegisterPage } from './AuthPages';
+import { ForgotPasswordPage, LoginPage, OAuthCallbackPage, RegisterPage } from './AuthPages';
 
 /** Routes mocked fetch by URL; every call gets a fresh Response. The login page also asks which OAuth providers exist. */
 function mockApi(handlers: Record<string, () => Response>) {
@@ -46,9 +46,13 @@ describe('auth pages', () => {
     wrap(<RegisterPage />);
     await userEvent.type(await screen.findByLabelText('Name'), 'Ann');
     await userEvent.type(screen.getByLabelText('Email'), 'ann@b.co');
-    await userEvent.type(screen.getByLabelText('Password'), 'short');
+    const password = screen.getByLabelText('Password');
+    expect(password).toHaveAccessibleDescription('At least 10 characters');
+    await userEvent.type(password, 'short');
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('10-128');
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(password).toHaveAccessibleDescription('must be 10-128 characters');
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -91,5 +95,19 @@ describe('auth pages', () => {
     mockApi({});
     wrap(<OAuthCallbackPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/not completed/i);
+  });
+
+  it('removes the reset token from the address and accepts a new password from an email link', async () => {
+    window.history.replaceState({}, '', '/forgot-password#token=one-time-reset-token');
+    const fetch = mockApi({ '/password-reset/confirm': () => new Response(null, { status: 204 }) });
+    wrap(<ForgotPasswordPage />);
+
+    expect(window.location.hash).toBe('');
+    expect(screen.queryByLabelText('Reset token')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('New password'), 'replacement-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Password updated');
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ token: 'one-time-reset-token', newPassword: 'replacement-password' });
   });
 });

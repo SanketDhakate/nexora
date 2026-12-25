@@ -1,4 +1,4 @@
-# NEXORA API reference
+# Infralio API reference
 
 Interactive OpenAPI: `/swagger-ui.html` (JSON at `/v3/api-docs`). GraphQL read API: `/graphql` (JWT, queries only; schema in `backend/src/main/resources/graphql/schema.graphqls`).
 All console routes are under `/api/v1` and need `Authorization: Bearer <access token>` unless marked public. Cross-tenant access returns **404**.

@@ -4,11 +4,15 @@ import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '../api/client';
+import { AuthProvider } from '../auth/AuthContext';
 import { OrgProvider, useOrg } from '../auth/OrgContext';
 import { fmtBytes } from '../components/kit';
 import { BillingPage } from './Billing';
 import { DatabasesPage } from './Databases';
+import { DeploymentsPage } from './Deployments';
+import { ProjectsPage } from './Projects';
 import { RouterPage } from './Router';
+import { TeamPage } from './Team';
 import { WorkflowsPage } from './Workflows';
 
 const ORG = { id: 'o1', name: 'Acme', slug: 'acme', role: 'OWNER', createdAt: '2026-01-01T00:00:00Z' };
@@ -45,13 +49,88 @@ describe('console modules', () => {
     expect(await screen.findByText('Create a project first')).toBeInTheDocument();
   });
 
+  it('keeps focus in the new project description while typing and submits the full text', async () => {
+    const fetch = mockApi({ ...base, '/orgs/o1/projects': (init?: RequestInit) => init?.method === 'POST' ? json(PROJECT, 201) : json([]) });
+    mount(<ProjectsPage />);
+    await userEvent.click((await screen.findAllByRole('button', { name: 'New project' }))[0]);
+    const dialog = within(await screen.findByRole('dialog', { name: 'New project' }));
+    const name = dialog.getByLabelText('Name');
+    const description = dialog.getByLabelText('Description');
+    await userEvent.type(name, 'Infralio');
+    await userEvent.type(description, 'Internal platform\nBuyer demo');
+    expect(description).toHaveFocus();
+    expect(description).toHaveValue('Internal platform\nBuyer demo');
+    expect(name).toHaveValue('Infralio');
+    await userEvent.click(dialog.getByRole('button', { name: 'Create project' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Infralio', description: 'Internal platform\nBuyer demo' });
+  });
+
+  it('lets users select a deployment environment with the keyboard inside the dialog', async () => {
+    const user = userEvent.setup();
+    const fetch = mockApi({
+      ...base,
+      '/p1/deployments': (init?: RequestInit) => init?.method === 'POST' ? json({}, 201) : json([]),
+      '/p1/environments': [{ id: 'dev', name: 'development', kind: 'DEVELOPMENT' }, { id: 'prod', name: 'production', kind: 'PRODUCTION' }],
+      '/orgs/o1/integrations': [],
+    });
+    mount(<DeploymentsPage />);
+    await user.click(await screen.findByRole('button', { name: 'New deployment' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New deployment' }));
+    const environment = dialog.getByRole('button', { name: 'Environment: development' });
+    environment.focus();
+    await user.keyboard('{ArrowDown}');
+    const menu = within(await dialog.findByRole('menu'));
+    await waitFor(() => expect(menu.getByRole('menuitemradio', { name: 'No environment' })).toHaveFocus());
+    await user.keyboard('{End}{Enter}');
+    expect(dialog.getByRole('button', { name: 'Environment: production' })).toBeInTheDocument();
+    await user.type(dialog.getByLabelText('Version'), '1.4.2');
+    await user.click(dialog.getByRole('button', { name: 'Deploy' }));
+    await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
+    const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ version: '1.4.2', environmentId: 'prod' });
+  });
+
+  it('protects the last owner and makes Leave available after another member becomes an owner', async () => {
+    const user = userEvent.setup();
+    const owner = { id: 'u1', displayName: 'Owner One', email: 'owner@example.com' };
+    const auth = { user: owner, accessToken: 'access', refreshToken: 'refresh', expiresInSeconds: 900 };
+    const colleague = { userId: 'u2', displayName: 'Second Member', email: 'second@example.com', role: 'DEVELOPER' };
+    session.set(auth);
+    mockApi({
+      ...base,
+      '/auth/refresh': auth,
+      '/me': owner,
+      '/orgs/o1/members': () => json([{ ...owner, userId: owner.id, role: 'OWNER' }, colleague]),
+      '/orgs/o1/members/u2': (init?: RequestInit) => {
+        colleague.role = JSON.parse(String(init?.body)).role;
+        return new Response(null, { status: 204 });
+      },
+    });
+    mount(<AuthProvider><TeamPage /></AuthProvider>);
+    expect(await screen.findByText('Assign the Owner role to another member before you change your role or leave.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Leave organization' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Role for owner@example.com: Owner' })).not.toBeInTheDocument();
+
+    const role = screen.getByRole('button', { name: 'Role for second@example.com: Developer' });
+    role.focus();
+    await user.keyboard('{ArrowDown}');
+    const viewer = await screen.findByRole('menuitemradio', { name: /^Viewer/ });
+    await waitFor(() => expect(viewer).toHaveFocus());
+    await user.keyboard('{End}{Enter}');
+    expect(await screen.findByRole('button', { name: 'Leave organization' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Role for owner@example.com: Owner' })).toBeInTheDocument();
+  });
+
   it('Databases: empty state, and the engine picker fills the default port', async () => {
     const f = mockApi({ ...base, '/p1/databases': (init?: RequestInit) => (init?.method === 'POST' ? json({ id: 'c1' }, 201) : json([])) });
     mount(<DatabasesPage />);
     expect(await screen.findByText('No database connections')).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole('button', { name: 'Add connection' })[0]);
     const dialog = await screen.findByRole('dialog');
-    await userEvent.selectOptions(within(dialog).getByLabelText('Engine'), 'MONGODB');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Engine: PostgreSQL' }));
+    await userEvent.click(within(dialog).getByRole('menuitemradio', { name: 'MongoDB' }));
     expect(within(dialog).getByLabelText('Port')).toHaveValue(27017);
     await userEvent.type(within(dialog).getByLabelText('Name'), 'main');
     await userEvent.type(within(dialog).getByLabelText('Host'), 'db.internal');
@@ -74,8 +153,8 @@ describe('console modules', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'New workflow' })[0]);
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText('Name'), 'welcome');
-    await userEvent.click(within(dialog).getByRole('button', { name: '+ delay' }));
-    await userEvent.click(within(dialog).getByRole('button', { name: '+ http' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Wait' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'HTTP request' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(f.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'POST')).toBe(true));
     const body = JSON.parse(String((f.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'POST')![1] as RequestInit).body));

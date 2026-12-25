@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { BellRing } from 'lucide-react';
 import { api } from '../api/client';
 import { atLeast } from '../api/types';
 import { Badge, Button, Card, ConfirmDialog, ErrorBanner, Field } from '../components/ui';
-import { BarChart, ProjectScope, Section, Select, Stat, Table, Tabs, fmtBytes, fmtDate, fmtNum, type Scope } from '../components/kit';
+import { BarChart, ProjectScope, Section, Stat, Table, Tabs, fmtBytes, fmtDate, fmtNum, type Scope } from '../components/kit';
+import { ChoiceField, ChoiceMenu, timeWindows } from '../components/ChoiceMenu';
 import { errMsg, useAsync } from '../components/useAsync';
 
 interface Metrics { requests: number; errors: number; errorRate: number; p50: number; p95: number; p99: number; uptimePercent: number | null; series: { ts: string; requests: number; errors: number; avgLatencyMs: number }[] }
@@ -28,11 +30,13 @@ function Overview({ s }: { s: Scope }) {
   const [hours, setHours] = useState('24');
   const q = useAsync(() => api<Metrics>(`${s.base}/observability/metrics?hours=${hours}`), [s.base, hours]);
   return (
-    <Section title="Service health" state={q} action={<Select label="Window" value={hours} onChange={(e) => setHours(e.target.value)}><option value="1">1 hour</option><option value="24">24 hours</option><option value="168">7 days</option></Select>}>
+    <Section title="Service health" state={q} action={<ChoiceMenu label="Time range" value={hours} onChange={setHours} choices={timeWindows.slice(0, 3)} align="end" className="w-36 shrink-0" />}>
       {q.data && <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5"><Stat label="Requests" value={fmtNum(q.data.requests)} /><Stat label="Error rate" value={`${(q.data.errorRate * 100).toFixed(2)}%`} /><Stat label="p95 latency" value={`${Math.round(q.data.p95)} ms`} /><Stat label="p99 latency" value={`${Math.round(q.data.p99)} ms`} /><Stat label="Uptime" value={q.data.uptimePercent === null ? '—' : `${q.data.uptimePercent.toFixed(2)}%`} hint="from uptime checks" /></div>
-        <BarChart label="Requests" data={q.data.series.map((p) => ({ x: new Date(p.ts).toLocaleString(), y: p.requests }))} />
-        <BarChart label="Average latency (ms)" tone="good" data={q.data.series.map((p) => ({ x: new Date(p.ts).toLocaleString(), y: Math.round(p.avgLatencyMs) }))} />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"><Stat label="Requests" value={fmtNum(q.data.requests)} /><Stat label="Error rate" value={`${(q.data.errorRate * 100).toFixed(2)}%`} /><Stat label="p95 latency" value={`${Math.round(q.data.p95)} ms`} /><Stat label="p99 latency" value={`${Math.round(q.data.p99)} ms`} /><Stat label="Uptime" value={q.data.uptimePercent === null ? '—' : `${q.data.uptimePercent.toFixed(2)}%`} hint="from uptime checks" /></div>
+        <div className="grid min-w-0 gap-3 xl:grid-cols-2">
+          <BarChart label="Requests" data={q.data.series.map((p) => ({ x: new Date(p.ts).toLocaleString(), y: p.requests }))} />
+          <BarChart label="Average latency (ms)" data={q.data.series.map((p) => ({ x: new Date(p.ts).toLocaleString(), y: Math.round(p.avgLatencyMs) }))} />
+        </div>
         <p className="text-xs text-slate-500">Metrics are computed from gateway request logs (kept 30 days). Prometheus metrics and OpenTelemetry traces are exported by the backend — see the deployment docs.</p>
       </div>}
     </Section>
@@ -51,7 +55,7 @@ function Uptime({ s }: { s: Scope }) {
     <>
       {err && <div className="mb-3"><ErrorBanner message={err} /></div>}
       <Section title="HTTP monitors" state={q}>
-        <Table rows={q.data ?? []} rowKey={(m) => m.id} empty={<p className="text-sm text-slate-500">No monitors. Add one below; checks run every interval from the NEXORA backend.</p>}
+        <Table rows={q.data ?? []} rowKey={(m) => m.id} empty={<p className="text-sm text-slate-500">No monitors. Add one below to run checks from the Infralio backend.</p>}
           columns={[{ header: 'Name', render: (m) => <button className="text-brand-600 hover:underline" onClick={() => setSel(m)}>{m.name}</button> }, { header: 'URL', render: (m) => <span className="break-all text-xs">{m.url}</span> }, { header: 'Every', render: (m) => `${m.intervalSeconds}s` },
             { header: 'Status', render: (m) => <Badge tone={m.lastOk === null ? 'neutral' : m.lastOk ? 'good' : 'bad'}>{m.lastOk === null ? 'pending' : m.lastOk ? 'up' : 'down'}</Badge> }, { header: 'Last check', render: (m) => fmtDate(m.lastCheckedAt) }, { header: '', className: 'text-right', render: (m) => canWrite && <Button variant="ghost" onClick={() => setDel(m)}>Delete</Button> }]} />
       </Section>
@@ -63,13 +67,21 @@ function Uptime({ s }: { s: Scope }) {
   );
 }
 
+const alertMetrics = [
+  { value: 'ERROR_RATE', label: 'Error rate', unit: '% of requests', description: 'Share of requests that returned errors' },
+  { value: 'LATENCY_P95', label: 'p95 latency', unit: 'ms', description: 'Response time at the 95th percentile' },
+  { value: 'UPTIME', label: 'Uptime', unit: '%', description: 'Share of uptime checks that passed' },
+  { value: 'ERROR_COUNT', label: 'Error count', unit: 'errors', description: 'Total errors during the evaluation window' },
+];
+
 function Alerts({ s }: { s: Scope }) {
   const rules = useAsync(() => api<Alert[]>(`${s.base}/alerts`), [s.base]);
   const events = useAsync(() => api<AlertEvent[]>(`${s.base}/alert-events`), [s.base]);
   const [f, setF] = useState({ name: '', metric: 'ERROR_RATE', threshold: '5', windowMinutes: '5', notifyEmail: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [del, setDel] = useState<Alert | null>(null);
   const canWrite = atLeast(s.role, 'ADMIN');
-  const unit: Record<string, string> = { ERROR_RATE: '% of requests', LATENCY_P95: 'ms', UPTIME: '% (alert below)', ERROR_COUNT: 'errors' };
+  const metric = alertMetrics.find((item) => item.value === f.metric) ?? alertMetrics[0];
+  const comparison = f.metric === 'UPTIME' ? 'falls below' : 'exceeds';
   const add = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setErr(null); try { await api(`${s.base}/alerts`, { method: 'POST', body: { name: f.name, metric: f.metric, threshold: Number(f.threshold), windowMinutes: Number(f.windowMinutes), notifyEmail: f.notifyEmail || null } }); setF({ ...f, name: '' }); await rules.reload(); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); } };
   const remove = async () => { if (!del) return; try { await api(`${s.base}/alerts/${del.id}`, { method: 'DELETE' }); setDel(null); await rules.reload(); } catch (e) { setErr(errMsg(e)); setDel(null); } };
   return (
@@ -79,13 +91,21 @@ function Alerts({ s }: { s: Scope }) {
         <Table rows={rules.data ?? []} rowKey={(a) => a.id} empty={<p className="text-sm text-slate-500">No alert rules.</p>}
           columns={[{ header: 'Name', render: (a) => a.name }, { header: 'Condition', render: (a) => `${a.metric} ${a.metric === 'UPTIME' ? '<' : '>'} ${a.threshold} over ${a.windowMinutes} min` }, { header: 'Email', render: (a) => a.notifyEmail ?? '—' }, { header: 'Last fired', render: (a) => fmtDate(a.lastTriggeredAt) }, { header: '', className: 'text-right', render: (a) => canWrite && <Button variant="ghost" onClick={() => setDel(a)}>Delete</Button> }]} />
       </Section>
-      {canWrite && <Card title="New alert rule" className="mb-5"><form onSubmit={add} className="grid gap-3 md:grid-cols-6 md:items-end">
-        <div className="md:col-span-2"><Field label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></div>
-        <Select label="Metric" value={f.metric} onChange={(e) => setF({ ...f, metric: e.target.value })}><option value="ERROR_RATE">Error rate</option><option value="LATENCY_P95">p95 latency</option><option value="UPTIME">Uptime</option><option value="ERROR_COUNT">Error count</option></Select>
-        <Field label="Threshold" type="number" step="any" value={f.threshold} onChange={(e) => setF({ ...f, threshold: e.target.value })} hint={unit[f.metric]} required />
-        <Field label="Window (min)" type="number" min={1} value={f.windowMinutes} onChange={(e) => setF({ ...f, windowMinutes: e.target.value })} />
-        <Field label="Notify email" type="email" value={f.notifyEmail} onChange={(e) => setF({ ...f, notifyEmail: e.target.value })} />
-        <Button type="submit" loading={busy}>Create</Button></form></Card>}
+      {canWrite && <Card title="New alert rule" className="mb-5">
+        <form onSubmit={add} className="space-y-4">
+          <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.3fr)]">
+            <Field label="Rule name" className="h-10" placeholder="e.g. High error rate" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+            <ChoiceField label="Metric" value={f.metric} onChange={(value) => setF({ ...f, metric: value })} choices={alertMetrics} />
+            <Field label="Threshold" className="h-10" type="number" step="any" value={f.threshold} onChange={(e) => setF({ ...f, threshold: e.target.value })} required />
+            <Field label="Window (minutes)" className="h-10" type="number" min={1} value={f.windowMinutes} onChange={(e) => setF({ ...f, windowMinutes: e.target.value })} required />
+            <div className="sm:col-span-2 xl:col-span-1"><Field label="Notify email (optional)" className="h-10" type="email" placeholder="ops@example.com" value={f.notifyEmail} onChange={(e) => setF({ ...f, notifyEmail: e.target.value })} /></div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-700 bg-ink-950/40 px-3.5 py-3">
+            <p className="text-sm text-slate-200">{f.threshold && f.windowMinutes ? <>Alert when <strong className="font-medium text-slate-100">{metric.label}</strong> {comparison} {f.threshold} {metric.unit} over {f.windowMinutes} min.</> : 'Enter a threshold and evaluation window to define when this rule fires.'}</p>
+            <Button type="submit" loading={busy}>{!busy && <BellRing size={16} aria-hidden="true" />}Create alert rule</Button>
+          </div>
+        </form>
+      </Card>}
       <Section title="Alert history" state={events}><Table rows={events.data ?? []} rowKey={(e) => String(e.id)} empty={<p className="text-sm text-slate-500">Nothing has fired.</p>} columns={[{ header: 'Time', render: (e) => fmtDate(e.createdAt) }, { header: 'Rule', render: (e) => e.ruleName }, { header: 'Detail', render: (e) => e.message }]} /></Section>
       {del && <ConfirmDialog title="Delete alert rule" message={`Delete "${del.name}"?`} confirmLabel="Delete" onConfirm={() => void remove()} onCancel={() => setDel(null)} />}
     </>

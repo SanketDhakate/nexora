@@ -8,12 +8,12 @@ RUN mvn -B -q -DskipTests package
 FROM eclipse-temurin:25-jre-alpine
 # pg_dump is used by the database backup feature
 RUN apk add --no-cache postgresql16-client \
- && addgroup -S nexora && adduser -S nexora -G nexora \
- && mkdir -p /app/data && chown nexora:nexora /app/data
+ && addgroup -S infralio && adduser -S infralio -G infralio \
+ && mkdir -p /app/data && chown infralio:infralio /app/data
 WORKDIR /app
-COPY --from=build /src/target/nexora-platform-*.jar app.jar
-ENV NEXORA_STORAGE_PATH=/app/data/storage NEXORA_BACKUP_DIR=/app/data/backups
+COPY --from=build /src/target/infralio-platform-*.jar app.jar
+ENV INFRALIO_STORAGE_PATH=/app/data/storage INFRALIO_BACKUP_DIR=/app/data/backups
 VOLUME /app/data
-USER nexora
+USER infralio
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

@@ -1,26 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errMsg } from '../components/useAsync';
 import { Button, ErrorBanner, Field, Spinner } from '../components/ui';
-
-function Shell({ title, children, footer }: { title: string; children: ReactNode; footer: ReactNode }) {
-  return (
-    <div className="auth-backdrop grid min-h-screen place-items-center px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center justify-center gap-2.5">
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-gradient-to-br from-signature-from to-signature-to text-sm font-semibold text-btn-text">N</span>
-          <span className="text-base font-medium text-slate-50">NEXORA</span>
-        </div>
-        <div className="surface rounded-xl p-7">
-          <h1 className="mb-4 text-base font-medium text-slate-50">{title}</h1>{children}
-        </div>
-        <p className="mt-4 text-center text-sm text-slate-400">{footer}</p>
-      </div>
-    </div>
-  );
-}
+import { AccessLayout } from '../components/AccessLayout';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -40,11 +24,12 @@ export function LoginPage() {
   };
   const label = (p: string) => ({ github: 'GitHub', google: 'Google', keycloak: 'Single sign-on' }[p] ?? p);
   return (
-    <Shell title="Sign in" footer={<><Link className="text-brand-400 hover:underline" to="/register">Create an account</Link> · <Link className="text-brand-400 hover:underline" to="/forgot-password">Forgot password?</Link></>}>
+    <AccessLayout title="Sign in" description="Manage your projects and infrastructure." footer={<>New to Infralio? <Link to="/register">Create an account</Link></>}>
       <form onSubmit={submit} className="space-y-4">
         {error && <ErrorBanner message={error} />}
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} readOnly={needCode} />
         <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} readOnly={needCode} />
+        {!needCode && <div className="text-right text-sm"><Link className="font-medium text-brand-500 hover:underline" to="/forgot-password">Forgot password?</Link></div>}
         {needCode && <Field label="Authenticator or recovery code" autoComplete="one-time-code" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} hint="Enter the 6-digit code from your authenticator app" />}
         <Button type="submit" loading={busy} className="w-full">{needCode ? 'Verify and sign in' : 'Sign in'}</Button>
       </form>
@@ -53,7 +38,7 @@ export function LoginPage() {
           {providers.map((p) => <a key={p} href={`/api/v1/auth/oauth/${p}/start`} className="block rounded-lg border border-ink-600 px-3.5 py-2 text-center text-sm text-slate-100 transition-colors hover:bg-ink-800">Continue with {label(p)}</a>)}
         </div>
       )}
-    </Shell>
+    </AccessLayout>
   );
 }
 
@@ -69,9 +54,9 @@ export function OAuthCallbackPage() {
     completeOAuth(code).then(() => nav('/', { replace: true })).catch((e) => setError(errMsg(e)));
   }, [completeOAuth, nav]);
   return (
-    <Shell title="Signing you in" footer={<Link className="text-brand-400 hover:underline" to="/login">Back to sign in</Link>}>
+    <AccessLayout title="Signing you in" footer={<Link to="/login">Back to sign in</Link>}>
       {error ? <ErrorBanner message={error} /> : <div className="grid place-items-center py-6"><Spinner /></div>}
-    </Shell>
+    </AccessLayout>
   );
 }
 
@@ -88,7 +73,7 @@ export function RegisterPage() {
     } finally { setBusy(false); }
   };
   return (
-    <Shell title="Create your account" footer={<>Already registered? <Link className="text-brand-400 hover:underline" to="/login">Sign in</Link></>}>
+    <AccessLayout title="Create your account" description="Use your email to get started with Infralio." footer={<>Already registered? <Link to="/login">Sign in</Link></>}>
       <form onSubmit={submit} className="space-y-4">
         {error && <ErrorBanner message={error} />}
         <Field label="Name" required value={name} error={fields.displayName} onChange={(e) => setName(e.target.value)} />
@@ -96,33 +81,47 @@ export function RegisterPage() {
         <Field label="Password" type="password" autoComplete="new-password" required value={password} error={fields.password} hint="At least 10 characters" onChange={(e) => setPassword(e.target.value)} />
         <Button type="submit" loading={busy} className="w-full">Create account</Button>
       </form>
-    </Shell>
+    </AccessLayout>
   );
 }
 
 export function ForgotPasswordPage() {
-  const [step, setStep] = useState<'request' | 'confirm' | 'done'>('request');
+  const [linkToken, setLinkToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '');
+  const [step, setStep] = useState<'request' | 'sent' | 'confirm' | 'done'>(linkToken ? 'confirm' : 'request');
   const [email, setEmail] = useState(''); const [token, setToken] = useState(''); const [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => {
+    if (linkToken) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  }, [linkToken]);
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(errMsg(e)); } finally { setBusy(false); } };
+  const requestAnother = () => { setLinkToken(''); setToken(''); setPw(''); setError(null); setStep('request'); };
   return (
-    <Shell title="Reset password" footer={<Link className="text-brand-400 hover:underline" to="/login">Back to sign in</Link>}>
+    <AccessLayout title="Reset password" footer={<Link to="/login">Back to sign in</Link>}>
       {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
       {step === 'request' && (
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api('/auth/password-reset/request', { method: 'POST', body: { email }, auth: false }); setStep('confirm'); }); }}>
-          <Field label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Button type="submit" loading={busy} className="w-full">Send reset token</Button>
-        </form>
+        <>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api('/auth/password-reset/request', { method: 'POST', body: { email }, auth: false }); setStep('sent'); }); }}>
+            <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Button type="submit" loading={busy} className="w-full">Send reset link</Button>
+          </form>
+          <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => setStep('confirm')}>I have a reset token</Button>
+        </>
+      )}
+      {step === 'sent' && (
+        <div className="space-y-3">
+          <p role="status" className="text-sm text-slate-300">If an account exists for that email, a reset link will arrive shortly. Open it within 30 minutes.</p>
+          <Button variant="ghost" onClick={requestAnother}>Request another link</Button>
+        </div>
       )}
       {step === 'confirm' && (
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api('/auth/password-reset/confirm', { method: 'POST', body: { token, newPassword: pw }, auth: false }); setStep('done'); }); }}>
-          <p className="text-sm text-slate-400">If an account exists for that email, a one-time token has been sent. Paste it below.</p>
-          <Field label="Reset token" required value={token} onChange={(e) => setToken(e.target.value)} />
-          <Field label="New password" type="password" autoComplete="new-password" required minLength={10} value={pw} onChange={(e) => setPw(e.target.value)} />
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api('/auth/password-reset/confirm', { method: 'POST', body: { token: linkToken || token.trim(), newPassword: pw }, auth: false }); setPw(''); setToken(''); setLinkToken(''); setStep('done'); }); }}>
+          {!linkToken && <Field label="Reset token" required value={token} onChange={(e) => setToken(e.target.value)} />}
+          <Field label="New password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} hint="At least 10 characters" value={pw} onChange={(e) => setPw(e.target.value)} />
           <Button type="submit" loading={busy} className="w-full">Set new password</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={requestAnother}>Request another link</Button>
         </form>
       )}
-      {step === 'done' && <p className="text-sm text-good">Password updated. All sessions were signed out — you can sign in now.</p>}
-    </Shell>
+      {step === 'done' && <p role="status" className="text-sm text-good">Password updated. You can sign in with your new password.</p>}
+    </AccessLayout>
   );
 }

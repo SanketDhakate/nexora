@@ -11,7 +11,7 @@ interface OrgState {
   reload(selectId?: string): Promise<void>;
 }
 const Ctx = createContext<OrgState | null>(null);
-const KEY = 'nexora.currentOrg';
+const KEY = 'infralio.currentOrg';
 
 export function OrgProvider({ children }: { children: ReactNode }) {
   const [orgs, setOrgs] = useState<Org[]>([]);

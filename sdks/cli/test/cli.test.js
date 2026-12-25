@@ -23,8 +23,8 @@ async function mock(handler) {
 
 function env() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nxcli-'));
-  process.env.NEXORA_CONFIG_DIR = dir;
-  delete process.env.NEXORA_API_KEY;
+  process.env.INFRALIO_CONFIG_DIR = dir;
+  delete process.env.INFRALIO_API_KEY;
   const out = []; const err = [];
   return { dir, out, err, io: { out: (s) => out.push(s), err: (s) => err.push(s) } };
 }
@@ -45,7 +45,7 @@ test('login stores tokens with mode 0600; whoami, projects and keys create work'
     return [404, { code: 'NOT_FOUND', detail: r.url }];
   });
   const e = env();
-  process.env.NEXORA_PASSWORD = 'pw';
+  process.env.INFRALIO_PASSWORD = 'pw';
   try {
     assert.equal(await run(['login', '--url', m.url, '--email', 'a@b.co'], e.io), 0);
     const cfgFile = path.join(e.dir, 'config.json');
@@ -61,7 +61,7 @@ test('login stores tokens with mode 0600; whoami, projects and keys create work'
     assert.deepEqual(post.body, { name: 'ci', scopes: ['cache:read', 'cache:write'], expiresInDays: 30 });
     assert.match(e.out.join('\n'), /nxk_secret/);
   } finally {
-    delete process.env.NEXORA_PASSWORD;
+    delete process.env.INFRALIO_PASSWORD;
     m.close();
   }
 });
@@ -87,20 +87,20 @@ test('expired access token triggers one refresh and a retry; refreshed tokens ar
 test('login surfaces MFA requirement and wrong-password errors', async () => {
   const m = await mock(() => [401, { code: 'UNAUTHORIZED', detail: 'MFA_REQUIRED' }]);
   const e = env();
-  process.env.NEXORA_PASSWORD = 'pw';
+  process.env.INFRALIO_PASSWORD = 'pw';
   try {
     assert.equal(await run(['login', '--url', m.url, '--email', 'a@b.co'], e.io), 1);
     assert.match(e.err.join('\n'), /--totp/);
   } finally {
-    delete process.env.NEXORA_PASSWORD;
+    delete process.env.INFRALIO_PASSWORD;
     m.close();
   }
 });
 
-test('data plane commands use NEXORA_API_KEY; cache get miss exits 1', async () => {
+test('data plane commands use INFRALIO_API_KEY; cache get miss exits 1', async () => {
   const m = await mock((r) => (r.url.endsWith('/nope') ? [404, { code: 'NOT_FOUND', detail: 'x' }] : r.method === 'PUT' ? [200, {}] : [200, { key: 'k', value: 'v' }]));
   const e = env();
-  process.env.NEXORA_API_KEY = 'nxk_k'; process.env.NEXORA_URL = m.url;
+  process.env.INFRALIO_API_KEY = 'nxk_k'; process.env.INFRALIO_URL = m.url;
   try {
     assert.equal(await run(['cache', 'set', 'k', 'v', '--ttl', '5'], e.io), 0);
     assert.deepEqual(m.seen[0].body, { value: 'v', ttlSeconds: 5 });
@@ -109,7 +109,7 @@ test('data plane commands use NEXORA_API_KEY; cache get miss exits 1', async () 
     assert.equal(e.out.at(-1), 'v');
     assert.equal(await run(['cache', 'get', 'nope'], e.io), 1);
   } finally {
-    delete process.env.NEXORA_API_KEY; delete process.env.NEXORA_URL;
+    delete process.env.INFRALIO_API_KEY; delete process.env.INFRALIO_URL;
     m.close();
   }
 });
@@ -120,10 +120,10 @@ test('commands fail clearly without login / API key / valid JSON', async () => {
   assert.match(e.err.at(-1), /Not logged in/);
   assert.equal(await run(['cache', 'get', 'k'], e.io), 1);
   assert.match(e.err.at(-1), /No API key/);
-  process.env.NEXORA_API_KEY = 'k';
+  process.env.INFRALIO_API_KEY = 'k';
   assert.equal(await run(['db', 'query', '{bad'], e.io), 1);
   assert.match(e.err.at(-1), /valid JSON/);
-  delete process.env.NEXORA_API_KEY;
+  delete process.env.INFRALIO_API_KEY;
 });
 
 test('new scaffolds a template and refuses non-empty dirs and unknown names', async () => {

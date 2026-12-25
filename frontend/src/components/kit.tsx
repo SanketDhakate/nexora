@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { FolderClosed } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api/client';
@@ -15,8 +15,9 @@ export const fmtBytes = (n: number | null | undefined) => {
 };
 export const fmtDate = (s: string | null | undefined) => (s ? new Date(s).toLocaleString() : '—');
 export const fmtNum = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString());
+const compactNumber = new Intl.NumberFormat(undefined, { notation: 'compact' });
 
-const inputCls = 'w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 transition-colors focus:border-brand-500/60';
+const inputCls = 'w-full rounded-lg border border-ink-600 bg-field px-3 py-2 text-sm text-slate-100 placeholder-slate-500 transition-colors focus:border-brand-500/60';
 
 export function Select({ label, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
   const id = rest.id ?? 's-' + label.toLowerCase().replace(/\W+/g, '-');
@@ -40,10 +41,10 @@ export function TextArea({ label, mono, ...rest }: TextareaHTMLAttributes<HTMLTe
 
 export function TabsLite({ tabs, value, onChange }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void }) {
   return (
-    <div role="tablist" className="mb-5 flex flex-wrap gap-1 border-b border-ink-700">
+    <div role="tablist" className="module-tabs mb-5 flex flex-wrap gap-1 rounded-xl border border-ink-700 p-1.5">
       {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-          className={`-mb-px border-b-2 px-3 py-2 text-sm transition-colors ${value === t.id ? 'border-brand-500 text-slate-100' : 'border-transparent text-slate-500 hover:text-slate-200'}`}>{t.label}</button>
+          className="rounded-lg border border-transparent px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-ink-800 hover:text-slate-100">{t.label}</button>
       ))}
     </div>
   );
@@ -98,7 +99,7 @@ export function ProjectScope({ title, subtitle, children, action }: { title: str
   const { current } = useOrg();
   const orgId = current!.id;
   const projects = useAsync(() => api<Project[]>(`/orgs/${orgId}/projects`), [orgId]);
-  const KEY = `nexora.project.${orgId}`;
+  const KEY = `infralio.project.${orgId}`;
   const [pid, setPid] = useState<string | null>(localStorage.getItem(KEY));
   const list = projects.data ?? [];
   const chosen = useMemo(() => list.find((p) => p.id === pid)?.id ?? list[0]?.id ?? null, [list, pid]);
@@ -127,26 +128,21 @@ export function ProjectScope({ title, subtitle, children, action }: { title: str
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="surface surface-hover rounded-xl px-4 py-3.5">
+    <div className="module-panel console-stat surface min-w-0 rounded-xl px-4 py-3.5">
       <p className="text-xs text-slate-500">{label}</p>
-      <p className="num mt-1 text-lg font-semibold text-slate-50">{value}</p>
+      <p className="num mt-1 break-words text-xl font-semibold text-slate-50">{value}</p>
       {hint && <p className="text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }
 
-/** Reads a themed "R G B" CSS variable off :root and returns it as an rgb() string, so chart colors follow the active theme. */
-function themeColor(varName: string, alpha = 1): string {
-  if (typeof window === 'undefined') return `rgb(0 0 0 / ${alpha})`;
-  const triplet = getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || '117 117 124';
-  return `rgb(${triplet} / ${alpha})`;
-}
+const themeColor = (name: string, alpha = 1) => `rgb(var(${name}) / ${alpha})`;
 
 /** Area chart over real time-series data (API/monitoring metrics). Same props as the old hand-rolled version. */
-export function BarChart({ data, label, tone = 'default', height = 96 }: { data: { x: string; y: number }[]; label: string; tone?: 'default' | 'good' | 'bad'; height?: number }) {
-  const max = Math.max(1, ...data.map((d) => d.y));
-  const gradientId = `chart-grad-${label.replace(/\W+/g, '')}`;
-  const color = themeColor(tone === 'good' ? '--status-success' : tone === 'bad' ? '--status-error' : '--text-secondary');
+export function BarChart({ data, label, tone = 'default', height = 132 }: { data: { x: string; y: number }[]; label: string; tone?: 'default' | 'good' | 'bad'; height?: number }) {
+  const max = Math.max(0, ...data.map((d) => d.y));
+  const gradientId = `chart-${useId().replaceAll(':', '')}`;
+  const color = themeColor(tone === 'good' ? '--status-success' : tone === 'bad' ? '--status-error' : '--accent-primary');
   const gridColor = themeColor('--border-primary');
   const tooltipBg = themeColor('--bg-surface-elevated');
   const tooltipBorder = themeColor('--border-primary');
@@ -154,27 +150,34 @@ export function BarChart({ data, label, tone = 'default', height = 96 }: { data:
   const labelColor = themeColor('--text-secondary');
   const itemColor = themeColor('--text-primary');
   return (
-    <figure>
-      <figcaption className="mb-1 text-xs text-slate-500">{label} <span className="text-slate-400">(max {fmtNum(Math.round(max))})</span></figcaption>
-      <div style={{ height }}>
+    <figure className="module-panel min-w-0 rounded-xl border border-ink-700 p-3.5">
+      <figcaption className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-ink-700 pb-2 text-sm font-semibold text-slate-100">
+        <span>{label}</span>
+        {data.length > 0 && <span className="num text-xs font-medium text-slate-500">Peak {fmtNum(max)}</span>}
+      </figcaption>
+      {data.length === 0 ? (
+        <div className="grid place-items-center text-sm text-slate-500" style={{ height }}>No samples in this time range.</div>
+      ) : <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+          <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
             <defs>
-              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.22} />
+              <linearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor={color} stopOpacity={0.3} />
                 <stop offset="100%" stopColor={color} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid vertical={false} stroke={gridColor} />
+            <CartesianGrid vertical={false} stroke={gridColor} strokeDasharray="3 4" />
             <XAxis dataKey="x" hide />
-            <YAxis hide domain={[0, max * 1.1]} />
+            <YAxis width={44} tickCount={4} allowDecimals={false} axisLine={false} tickLine={false}
+              tickFormatter={(value) => compactNumber.format(value)}
+              tick={{ fill: labelColor, fontSize: 11 }} domain={[0, Math.max(1, max * 1.1)]} />
             <RTooltip
               contentStyle={{ background: tooltipBg, border: `1px solid ${tooltipBorder}`, borderRadius: 8, fontSize: 12, boxShadow: `0 4px 10px ${tooltipShadow}` }}
               labelStyle={{ color: labelColor }} itemStyle={{ color: itemColor }} />
-            <Area type="monotone" dataKey="y" name={label} stroke={color} strokeWidth={2} fill={`url(#${gradientId})`} isAnimationActive={false} />
+            <Area type="monotone" dataKey="y" name={label} stroke={color} strokeWidth={2} fill={`url(#${gradientId})`} dot={data.length === 1} isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>
-      </div>
+      </div>}
     </figure>
   );
 }

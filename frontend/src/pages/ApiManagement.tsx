@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { atLeast } from '../api/types';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBanner, Field } from '../components/ui';
-import { BarChart, ProjectScope, SecretModal, Section, Select, Stat, Table, Tabs, fmtDate, fmtNum, type Scope } from '../components/kit';
+import { BarChart, ProjectScope, SecretModal, Section, Stat, Table, Tabs, fmtDate, fmtNum, type Scope } from '../components/kit';
 import { errMsg, useAsync } from '../components/useAsync';
+import { ChoiceField, ChoiceMenu, timeWindows } from '../components/ChoiceMenu';
 
 interface Metrics { requests: number; errors: number; clientErrors: number; errorRate: number; p50: number; p95: number; p99: number; uptimePercent: number | null; series: { ts: string; requests: number; errors: number; avgLatencyMs: number }[] }
 interface LogRow { id: number; method: string; path: string; status: number; latencyMs: number; apiKeyId: string | null; ip: string | null; createdAt: string }
@@ -32,17 +33,17 @@ function Analytics({ s }: { s: Scope }) {
   const [hours, setHours] = useState('24');
   const q = useAsync(() => api<Metrics>(`${s.base}/observability/metrics?hours=${hours}`), [s.base, hours]);
   return (
-    <Section title="Gateway traffic" state={q} action={<Select label="Window" value={hours} onChange={(e) => setHours(e.target.value)}><option value="1">1 hour</option><option value="24">24 hours</option><option value="168">7 days</option><option value="720">30 days</option></Select>}>
+    <Section title="Gateway traffic" state={q} action={<ChoiceMenu label="Time range" value={hours} onChange={setHours} choices={timeWindows} align="end" className="w-36 shrink-0" />}>
       {q.data && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <Stat label="Requests" value={fmtNum(q.data.requests)} /><Stat label="5xx errors" value={fmtNum(q.data.errors)} hint={`${(q.data.errorRate * 100).toFixed(2)}%`} />
             <Stat label="p50 latency" value={`${Math.round(q.data.p50)} ms`} /><Stat label="p95 latency" value={`${Math.round(q.data.p95)} ms`} /><Stat label="p99 latency" value={`${Math.round(q.data.p99)} ms`} />
           </div>
-          {q.data.requests === 0 ? <EmptyState title="No traffic in this window" body="Call the data plane with an API key (see API reference) and requests will appear here." /> : <>
+          {q.data.requests === 0 ? <EmptyState title="No traffic in this window" body="Call the data plane with an API key (see API reference) and requests will appear here." /> : <div className="grid min-w-0 gap-3 xl:grid-cols-2">
             <BarChart label="Requests" data={q.data.series.map((p) => ({ x: new Date(p.ts).toLocaleString(), y: p.requests }))} />
             <BarChart label="5xx errors" tone="bad" data={q.data.series.map((p) => ({ x: new Date(p.ts).toLocaleString(), y: p.errors }))} />
-          </>}
+          </div>}
         </div>
       )}
     </Section>
@@ -55,9 +56,16 @@ function Logs({ s }: { s: Scope }) {
   const allowed = atLeast(s.role, 'DEVELOPER');
   const q = useAsync(() => (allowed ? api<LogRow[]>(`${s.base}/observability/logs?limit=200${applied.cls ? `&statusClass=${applied.cls}` : ''}${applied.path ? `&path=${encodeURIComponent(applied.path)}` : ''}`) : Promise.resolve([])), [s.base, applied.cls, applied.path, allowed]);
   return (
-    <Section title="Request logs" state={q} action={<form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); setApplied({ cls, path }); }}>
-      <Select label="Status" value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All</option><option value="2xx">2xx</option><option value="4xx">4xx</option><option value="5xx">5xx</option></Select>
-      <Field label="Path contains" value={path} onChange={(e) => setPath(e.target.value)} /><Button type="submit" variant="secondary">Filter</Button></form>}>
+    <Section title="Request logs" state={q} action={<form aria-label="Filter request logs" className="grid w-full gap-2 sm:w-auto sm:grid-cols-[9.25rem_minmax(0,11rem)_auto] sm:items-end sm:gap-3" onSubmit={(e) => { e.preventDefault(); setApplied({ cls, path }); }}>
+      <ChoiceField label="Status" value={cls} onChange={setCls} choices={[
+        { value: '', label: 'All statuses' },
+        { value: '2xx', label: '2xx · Success' },
+        { value: '4xx', label: '4xx · Client error' },
+        { value: '5xx', label: '5xx · Server error' },
+      ]} />
+      <Field label="Path contains" className="h-10" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/data/v1" />
+      <Button type="submit" variant="secondary" className="h-10">Apply filters</Button>
+    </form>}>
       {!allowed ? <p className="text-sm text-slate-500">Developer role or above is required to view logs.</p> :
         <Table rows={q.data ?? []} rowKey={(r) => String(r.id)} empty={<p className="text-sm text-slate-500">No matching requests (logs are kept for 30 days).</p>}
           columns={[{ header: 'Time', render: (r) => <span className="text-xs">{fmtDate(r.createdAt)}</span> }, { header: 'Method', render: (r) => r.method }, { header: 'Path', render: (r) => <code className="text-xs">{r.path}</code> },
@@ -82,7 +90,7 @@ function Webhooks({ s }: { s: Scope }) {
     <>
       {err && <div className="mb-3"><ErrorBanner message={err} /></div>}{note && <p className="mb-3 text-sm text-good">{note}</p>}
       <Section title="Outbound webhooks" state={q}>
-        <p className="mb-3 text-xs text-slate-500">Events are POSTed as JSON with a <code>X-Nexora-Signature: t=…,v1=HMAC-SHA256</code> header; failures retry with backoff (6 attempts). Event names: <code>api_key.created</code>, <code>deployment.*</code>, <code>alert.triggered</code>, <code>error.reported</code>, <code>workflow.failed</code> and your own via <code>/data/v1/events</code>.</p>
+        <p className="mb-3 text-xs text-slate-500">Events are POSTed as JSON with a <code>X-Infralio-Signature: t=…,v1=HMAC-SHA256</code> header; failures retry with backoff (6 attempts). Event names: <code>api_key.created</code>, <code>deployment.*</code>, <code>alert.triggered</code>, <code>error.reported</code>, <code>workflow.failed</code> and your own via <code>/data/v1/events</code>.</p>
         <Table rows={q.data ?? []} rowKey={(h) => h.id} empty={<p className="text-sm text-slate-500">No webhooks configured.</p>}
           columns={[{ header: 'URL', render: (h) => <span className="break-all text-xs">{h.url}</span> }, { header: 'Events', render: (h) => h.events.join(', ') }, { header: '', className: 'text-right', render: (h) => <span className="flex justify-end gap-1"><Button variant="ghost" onClick={() => setView(h)}>Deliveries</Button>{canWrite && <><Button variant="ghost" onClick={() => void test(h)}>Test</Button><Button variant="ghost" onClick={() => setDel(h)}>Delete</Button></>}</span> }]} />
       </Section>

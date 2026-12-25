@@ -6,13 +6,13 @@ server:
 
 spring:
   application:
-    name: nexora-platform
+    name: infralio-platform
   datasource:
-    url: ${NEXORA_DB_URL:jdbc:postgresql://localhost:5432/nexora}
-    username: ${NEXORA_DB_USER:nexora}
-    password: ${NEXORA_DB_PASSWORD}
+    url: ${INFRALIO_DB_URL:jdbc:postgresql://localhost:5432/infralio}
+    username: ${INFRALIO_DB_USER:infralio}
+    password: ${INFRALIO_DB_PASSWORD}
     hikari:
-      maximum-pool-size: ${NEXORA_DB_POOL_SIZE:10}
+      maximum-pool-size: ${INFRALIO_DB_POOL_SIZE:10}
   jpa:
     open-in-view: false
     hibernate:
@@ -24,13 +24,16 @@ spring:
     locations: classpath:db/migration
 
   mail:
-    host: ${NEXORA_SMTP_HOST:}
-    port: ${NEXORA_SMTP_PORT:587}
-    username: ${NEXORA_SMTP_USER:}
-    password: ${NEXORA_SMTP_PASSWORD:}
+    host: ${INFRALIO_SMTP_HOST:}
+    port: ${INFRALIO_SMTP_PORT:587}
+    username: ${INFRALIO_SMTP_USER:}
+    password: ${INFRALIO_SMTP_PASSWORD:}
     properties:
-      mail.smtp.auth: ${NEXORA_SMTP_AUTH:true}
+      mail.smtp.auth: ${INFRALIO_SMTP_AUTH:true}
       mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   graphql:
     graphiql:
       enabled: false
@@ -41,12 +44,12 @@ spring:
 
 management:
   tracing:
-    enabled: ${NEXORA_TRACING_ENABLED:false}
+    enabled: ${INFRALIO_TRACING_ENABLED:false}
     sampling:
-      probability: ${NEXORA_TRACING_SAMPLING:0.1}
+      probability: ${INFRALIO_TRACING_SAMPLING:0.1}
   otlp:
     tracing:
-      endpoint: ${NEXORA_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+      endpoint: ${INFRALIO_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
   endpoints:
     web:
       exposure:
@@ -57,47 +60,47 @@ management:
         enabled: true
   health:
     mail:
-      enabled: false   # SMTP is optional (NEXORA_MAIL_MODE=log by default); don't fail aggregate health on it
+      enabled: false   # SMTP is optional (INFRALIO_MAIL_MODE=log by default); don't fail aggregate health on it
 
-nexora:
+infralio:
   jwt:
-    secret: ${NEXORA_JWT_SECRET}            # >= 32 bytes; no default on purpose
-    access-ttl-minutes: ${NEXORA_ACCESS_TTL_MINUTES:15}
-    refresh-ttl-days: ${NEXORA_REFRESH_TTL_DAYS:14}
+    secret: ${INFRALIO_JWT_SECRET}            # >= 32 bytes; no default on purpose
+    access-ttl-minutes: ${INFRALIO_ACCESS_TTL_MINUTES:15}
+    refresh-ttl-days: ${INFRALIO_REFRESH_TTL_DAYS:14}
   crypto:
-    key: ${NEXORA_ENCRYPTION_KEY}            # base64, 32 bytes (AES-256); no default
+    key: ${INFRALIO_ENCRYPTION_KEY}            # base64, 32 bytes (AES-256); no default
   cors:
-    allowed-origins: ${NEXORA_CORS_ORIGINS:http://localhost:5173}
+    allowed-origins: ${INFRALIO_CORS_ORIGINS:http://localhost:5173}
   rate-limit:
-    auth-per-minute: ${NEXORA_AUTH_RATE_LIMIT:100000}   # effectively disabled for local dev; lower this before deploying
+    auth-per-minute: ${INFRALIO_AUTH_RATE_LIMIT:100000}   # effectively disabled for local dev; lower this before deploying
   mail:
-    mode: ${NEXORA_MAIL_MODE:log}            # log | smtp
-    from: ${NEXORA_MAIL_FROM:no-reply@nexora.local}
-  metrics-token: ${NEXORA_METRICS_TOKEN:}            # >=16 chars enables /actuator/prometheus for scrapers (Bearer)
-  deployment-mode: ${NEXORA_DEPLOYMENT_MODE:cloud}   # cloud | self-hosted (self-hosted => unlimited SELF_HOSTED plan)
-  public-url: ${NEXORA_PUBLIC_URL:http://localhost:8080}
-  console-url: ${NEXORA_CONSOLE_URL:http://localhost:5173}
+    mode: ${INFRALIO_MAIL_MODE:log}            # log | smtp
+    from: ${INFRALIO_MAIL_FROM:no-reply@infralio.local}
+  metrics-token: ${INFRALIO_METRICS_TOKEN:}            # >=16 chars enables /actuator/prometheus for scrapers (Bearer)
+  deployment-mode: ${INFRALIO_DEPLOYMENT_MODE:cloud}   # cloud | self-hosted (self-hosted => unlimited SELF_HOSTED plan)
+  public-url: ${INFRALIO_PUBLIC_URL:http://localhost:8080}
+  console-url: ${INFRALIO_CONSOLE_URL:http://localhost:5173}
   gateway:
-    per-key-per-minute: ${NEXORA_GATEWAY_RATE_LIMIT:600}
-    allow-private-hosts: ${NEXORA_ALLOW_PRIVATE_HOSTS:false}   # SSRF guard for DB connections, webhooks, workflow HTTP steps
+    per-key-per-minute: ${INFRALIO_GATEWAY_RATE_LIMIT:600}
+    allow-private-hosts: ${INFRALIO_ALLOW_PRIVATE_HOSTS:false}   # SSRF guard for DB connections, webhooks, workflow HTTP steps
   storage:
-    type: ${NEXORA_STORAGE_TYPE:filesystem}                    # filesystem | s3 (MinIO / S3)
-    path: ${NEXORA_STORAGE_PATH:./data/storage}
-    s3-endpoint: ${NEXORA_S3_ENDPOINT:}
-    s3-access-key: ${NEXORA_S3_ACCESS_KEY:}
-    s3-secret-key: ${NEXORA_S3_SECRET_KEY:}
-    s3-bucket: ${NEXORA_S3_BUCKET:nexora}
+    type: ${INFRALIO_STORAGE_TYPE:filesystem}                    # filesystem | s3 (MinIO / S3)
+    path: ${INFRALIO_STORAGE_PATH:./data/storage}
+    s3-endpoint: ${INFRALIO_S3_ENDPOINT:}
+    s3-access-key: ${INFRALIO_S3_ACCESS_KEY:}
+    s3-secret-key: ${INFRALIO_S3_SECRET_KEY:}
+    s3-bucket: ${INFRALIO_S3_BUCKET:infralio}
   backup:
-    dir: ${NEXORA_BACKUP_DIR:./data/backups}
+    dir: ${INFRALIO_BACKUP_DIR:./data/backups}
   redis:
-    url: ${NEXORA_REDIS_URL:}                                  # empty => in-memory KV store
+    url: ${INFRALIO_REDIS_URL:}                                  # empty => in-memory KV store
   sms:
-    url: ${NEXORA_SMS_URL:}                                    # Twilio-compatible Messages endpoint
-    account-sid: ${NEXORA_SMS_ACCOUNT_SID:}
-    auth-token: ${NEXORA_SMS_AUTH_TOKEN:}
-    from: ${NEXORA_SMS_FROM:}
+    url: ${INFRALIO_SMS_URL:}                                    # Twilio-compatible Messages endpoint
+    account-sid: ${INFRALIO_SMS_ACCOUNT_SID:}
+    auth-token: ${INFRALIO_SMS_AUTH_TOKEN:}
+    from: ${INFRALIO_SMS_FROM:}
   push:
-    webhook-url: ${NEXORA_PUSH_WEBHOOK_URL:}
+    webhook-url: ${INFRALIO_PUSH_WEBHOOK_URL:}
   pricing:
     per-million-requests-usd: 2.0
     per-gb-storage-usd: 0.1
@@ -105,25 +108,25 @@ nexora:
   oauth:
     providers:
       github:
-        client-id: ${NEXORA_OAUTH_GITHUB_CLIENT_ID:}
-        client-secret: ${NEXORA_OAUTH_GITHUB_CLIENT_SECRET:}
+        client-id: ${INFRALIO_OAUTH_GITHUB_CLIENT_ID:}
+        client-secret: ${INFRALIO_OAUTH_GITHUB_CLIENT_SECRET:}
         authorize-url: https://github.com/login/oauth/authorize
         token-url: https://github.com/login/oauth/access_token
         user-info-url: https://api.github.com/user
         scope: read:user user:email
       google:
-        client-id: ${NEXORA_OAUTH_GOOGLE_CLIENT_ID:}
-        client-secret: ${NEXORA_OAUTH_GOOGLE_CLIENT_SECRET:}
+        client-id: ${INFRALIO_OAUTH_GOOGLE_CLIENT_ID:}
+        client-secret: ${INFRALIO_OAUTH_GOOGLE_CLIENT_SECRET:}
         authorize-url: https://accounts.google.com/o/oauth2/v2/auth
         token-url: https://oauth2.googleapis.com/token
         user-info-url: https://openidconnect.googleapis.com/v1/userinfo
         scope: openid email profile
       keycloak:                                                 # any OIDC provider (Keycloak realm URL)
-        client-id: ${NEXORA_OAUTH_KEYCLOAK_CLIENT_ID:}
-        client-secret: ${NEXORA_OAUTH_KEYCLOAK_CLIENT_SECRET:}
-        authorize-url: ${NEXORA_OAUTH_KEYCLOAK_URL:}/protocol/openid-connect/auth
-        token-url: ${NEXORA_OAUTH_KEYCLOAK_URL:}/protocol/openid-connect/token
-        user-info-url: ${NEXORA_OAUTH_KEYCLOAK_URL:}/protocol/openid-connect/userinfo
+        client-id: ${INFRALIO_OAUTH_KEYCLOAK_CLIENT_ID:}
+        client-secret: ${INFRALIO_OAUTH_KEYCLOAK_CLIENT_SECRET:}
+        authorize-url: ${INFRALIO_OAUTH_KEYCLOAK_URL:}/protocol/openid-connect/auth
+        token-url: ${INFRALIO_OAUTH_KEYCLOAK_URL:}/protocol/openid-connect/token
+        user-info-url: ${INFRALIO_OAUTH_KEYCLOAK_URL:}/protocol/openid-connect/userinfo
         scope: openid email profile
 
 springdoc:

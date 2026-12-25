@@ -1,17 +1,17 @@
-// Minimal HTTP service that counts page hits in the NEXORA cache and reports errors to NEXORA.
+// Minimal HTTP service that counts page hits in the Infralio cache and reports errors to Infralio.
 import http from 'node:http';
-import { Nexora } from '@nexora/sdk';
+import { Infralio } from '@infralio/sdk';
 
-const nexora = new Nexora({ apiKey: process.env.NEXORA_API_KEY, baseUrl: process.env.NEXORA_URL ?? 'http://localhost:8080' });
+const infralio = new Infralio({ apiKey: process.env.INFRALIO_API_KEY, baseUrl: process.env.INFRALIO_URL ?? 'http://localhost:8080' });
 
 http.createServer(async (req, res) => {
   try {
-    const hits = Number((await nexora.cache.get('hits')) ?? 0) + 1;
-    await nexora.cache.set('hits', String(hits));
+    const hits = Number((await infralio.cache.get('hits')) ?? 0) + 1;
+    await infralio.cache.set('hits', String(hits));
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ hits }));
   } catch (e) {
-    nexora.errors.report(e).catch(() => {});
+    infralio.errors.report(e).catch(() => {});
     res.statusCode = 500;
     res.end(JSON.stringify({ error: 'internal' }));
   }

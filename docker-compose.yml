@@ -1,12 +1,12 @@
-# Self-hosted NEXORA.   cp .env.example .env  (edit)  &&  docker compose up --build
+# Self-hosted INFRALIO.   cp .env.example .env  (edit)  &&  docker compose up --build
 # Optional profiles:  --profile s3 (MinIO object storage)   --profile observability (Prometheus + Grafana)
 services:
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-nexora}
-      POSTGRES_USER: ${POSTGRES_USER:-nexora}
+      POSTGRES_DB: ${POSTGRES_DB:-infralio}
+      POSTGRES_USER: ${POSTGRES_USER:-infralio}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -37,44 +37,44 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     environment:
-      NEXORA_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nexora}
-      NEXORA_DB_USER: ${POSTGRES_USER:-nexora}
-      NEXORA_DB_PASSWORD: ${POSTGRES_PASSWORD}
-      NEXORA_JWT_SECRET: ${NEXORA_JWT_SECRET:?set NEXORA_JWT_SECRET in .env}
-      NEXORA_ENCRYPTION_KEY: ${NEXORA_ENCRYPTION_KEY:?set NEXORA_ENCRYPTION_KEY in .env}
-      NEXORA_ACCESS_TTL_MINUTES: ${NEXORA_ACCESS_TTL_MINUTES:-15}
-      NEXORA_REFRESH_TTL_DAYS: ${NEXORA_REFRESH_TTL_DAYS:-14}
-      NEXORA_AUTH_RATE_LIMIT: ${NEXORA_AUTH_RATE_LIMIT:-30}
-      NEXORA_CORS_ORIGINS: ${NEXORA_CORS_ORIGINS:-http://localhost:8081}
-      NEXORA_MAIL_MODE: ${NEXORA_MAIL_MODE:-log}
-      NEXORA_MAIL_FROM: ${NEXORA_MAIL_FROM:-no-reply@nexora.local}
-      NEXORA_SMTP_HOST: ${NEXORA_SMTP_HOST:-}
-      NEXORA_SMTP_PORT: ${NEXORA_SMTP_PORT:-587}
-      NEXORA_SMTP_USER: ${NEXORA_SMTP_USER:-}
-      NEXORA_SMTP_PASSWORD: ${NEXORA_SMTP_PASSWORD:-}
-      NEXORA_DEPLOYMENT_MODE: ${NEXORA_DEPLOYMENT_MODE:-self-hosted}
-      NEXORA_PUBLIC_URL: ${NEXORA_PUBLIC_URL:-http://localhost:8080}
-      NEXORA_CONSOLE_URL: ${NEXORA_CONSOLE_URL:-http://localhost:8081}
-      NEXORA_ALLOW_PRIVATE_HOSTS: ${NEXORA_ALLOW_PRIVATE_HOSTS:-false}
-      NEXORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-      NEXORA_STORAGE_TYPE: ${NEXORA_STORAGE_TYPE:-filesystem}
-      NEXORA_S3_ENDPOINT: ${NEXORA_S3_ENDPOINT:-}
-      NEXORA_S3_ACCESS_KEY: ${NEXORA_S3_ACCESS_KEY:-}
-      NEXORA_S3_SECRET_KEY: ${NEXORA_S3_SECRET_KEY:-}
-      NEXORA_S3_BUCKET: ${NEXORA_S3_BUCKET:-nexora}
-      NEXORA_METRICS_TOKEN: ${NEXORA_METRICS_TOKEN:-}
-      NEXORA_OAUTH_GITHUB_CLIENT_ID: ${NEXORA_OAUTH_GITHUB_CLIENT_ID:-}
-      NEXORA_OAUTH_GITHUB_CLIENT_SECRET: ${NEXORA_OAUTH_GITHUB_CLIENT_SECRET:-}
-      NEXORA_OAUTH_GOOGLE_CLIENT_ID: ${NEXORA_OAUTH_GOOGLE_CLIENT_ID:-}
-      NEXORA_OAUTH_GOOGLE_CLIENT_SECRET: ${NEXORA_OAUTH_GOOGLE_CLIENT_SECRET:-}
-      NEXORA_OAUTH_KEYCLOAK_URL: ${NEXORA_OAUTH_KEYCLOAK_URL:-}
-      NEXORA_OAUTH_KEYCLOAK_CLIENT_ID: ${NEXORA_OAUTH_KEYCLOAK_CLIENT_ID:-}
-      NEXORA_OAUTH_KEYCLOAK_CLIENT_SECRET: ${NEXORA_OAUTH_KEYCLOAK_CLIENT_SECRET:-}
+      INFRALIO_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-infralio}
+      INFRALIO_DB_USER: ${POSTGRES_USER:-infralio}
+      INFRALIO_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      INFRALIO_JWT_SECRET: ${INFRALIO_JWT_SECRET:?set INFRALIO_JWT_SECRET in .env}
+      INFRALIO_ENCRYPTION_KEY: ${INFRALIO_ENCRYPTION_KEY:?set INFRALIO_ENCRYPTION_KEY in .env}
+      INFRALIO_ACCESS_TTL_MINUTES: ${INFRALIO_ACCESS_TTL_MINUTES:-15}
+      INFRALIO_REFRESH_TTL_DAYS: ${INFRALIO_REFRESH_TTL_DAYS:-14}
+      INFRALIO_AUTH_RATE_LIMIT: ${INFRALIO_AUTH_RATE_LIMIT:-30}
+      INFRALIO_CORS_ORIGINS: ${INFRALIO_CORS_ORIGINS:-http://localhost:8081}
+      INFRALIO_MAIL_MODE: ${INFRALIO_MAIL_MODE:-log}
+      INFRALIO_MAIL_FROM: ${INFRALIO_MAIL_FROM:-no-reply@infralio.local}
+      INFRALIO_SMTP_HOST: ${INFRALIO_SMTP_HOST:-}
+      INFRALIO_SMTP_PORT: ${INFRALIO_SMTP_PORT:-587}
+      INFRALIO_SMTP_USER: ${INFRALIO_SMTP_USER:-}
+      INFRALIO_SMTP_PASSWORD: ${INFRALIO_SMTP_PASSWORD:-}
+      INFRALIO_DEPLOYMENT_MODE: ${INFRALIO_DEPLOYMENT_MODE:-self-hosted}
+      INFRALIO_PUBLIC_URL: ${INFRALIO_PUBLIC_URL:-http://localhost:8080}
+      INFRALIO_CONSOLE_URL: ${INFRALIO_CONSOLE_URL:-http://localhost:8081}
+      INFRALIO_ALLOW_PRIVATE_HOSTS: ${INFRALIO_ALLOW_PRIVATE_HOSTS:-false}
+      INFRALIO_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      INFRALIO_STORAGE_TYPE: ${INFRALIO_STORAGE_TYPE:-filesystem}
+      INFRALIO_S3_ENDPOINT: ${INFRALIO_S3_ENDPOINT:-}
+      INFRALIO_S3_ACCESS_KEY: ${INFRALIO_S3_ACCESS_KEY:-}
+      INFRALIO_S3_SECRET_KEY: ${INFRALIO_S3_SECRET_KEY:-}
+      INFRALIO_S3_BUCKET: ${INFRALIO_S3_BUCKET:-infralio}
+      INFRALIO_METRICS_TOKEN: ${INFRALIO_METRICS_TOKEN:-}
+      INFRALIO_OAUTH_GITHUB_CLIENT_ID: ${INFRALIO_OAUTH_GITHUB_CLIENT_ID:-}
+      INFRALIO_OAUTH_GITHUB_CLIENT_SECRET: ${INFRALIO_OAUTH_GITHUB_CLIENT_SECRET:-}
+      INFRALIO_OAUTH_GOOGLE_CLIENT_ID: ${INFRALIO_OAUTH_GOOGLE_CLIENT_ID:-}
+      INFRALIO_OAUTH_GOOGLE_CLIENT_SECRET: ${INFRALIO_OAUTH_GOOGLE_CLIENT_SECRET:-}
+      INFRALIO_OAUTH_KEYCLOAK_URL: ${INFRALIO_OAUTH_KEYCLOAK_URL:-}
+      INFRALIO_OAUTH_KEYCLOAK_CLIENT_ID: ${INFRALIO_OAUTH_KEYCLOAK_CLIENT_ID:-}
+      INFRALIO_OAUTH_KEYCLOAK_CLIENT_SECRET: ${INFRALIO_OAUTH_KEYCLOAK_CLIENT_SECRET:-}
       # pg_dump (backups) reads the target DB password from the connection record, not from here.
     volumes:
-      - nexora-data:/app/data
+      - infralio-data:/app/data
     ports:
-      - "${NEXORA_API_PORT:-8080}:8080"
+      - "${INFRALIO_API_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q UP"]
       interval: 10s
@@ -88,17 +88,17 @@ services:
     depends_on:
       backend: { condition: service_healthy }
     ports:
-      - "${NEXORA_CONSOLE_PORT:-8081}:8080"
+      - "${INFRALIO_CONSOLE_PORT:-8081}:8080"
 
-  # ---- optional: S3-compatible object storage (set NEXORA_STORAGE_TYPE=s3, NEXORA_S3_ENDPOINT=http://minio:9000) ----
+  # ---- optional: S3-compatible object storage (set INFRALIO_STORAGE_TYPE=s3, INFRALIO_S3_ENDPOINT=http://minio:9000) ----
   minio:
     profiles: ["s3"]
     image: minio/minio:latest
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
-      MINIO_ROOT_USER: ${NEXORA_S3_ACCESS_KEY:?set NEXORA_S3_ACCESS_KEY for the s3 profile}
-      MINIO_ROOT_PASSWORD: ${NEXORA_S3_SECRET_KEY:?set NEXORA_S3_SECRET_KEY for the s3 profile}
+      MINIO_ROOT_USER: ${INFRALIO_S3_ACCESS_KEY:?set INFRALIO_S3_ACCESS_KEY for the s3 profile}
+      MINIO_ROOT_PASSWORD: ${INFRALIO_S3_SECRET_KEY:?set INFRALIO_S3_SECRET_KEY for the s3 profile}
     volumes:
       - miniodata:/data
     healthcheck:
@@ -107,15 +107,15 @@ services:
       timeout: 5s
       retries: 10
 
-  # ---- optional: metrics (needs NEXORA_METRICS_TOKEN, >= 16 chars, set in .env) ----
+  # ---- optional: metrics (needs INFRALIO_METRICS_TOKEN, >= 16 chars, set in .env) ----
   prometheus:
     profiles: ["observability"]
     image: prom/prometheus:latest
     restart: unless-stopped
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
     environment:
-      NEXORA_METRICS_TOKEN: ${NEXORA_METRICS_TOKEN:?set NEXORA_METRICS_TOKEN for the observability profile}
-    entrypoint: ["/bin/sh", "-c", "printf '%s' \"$$NEXORA_METRICS_TOKEN\" > /tmp/metrics_token && exec /bin/prometheus \"$$@\"", "--"]
+      INFRALIO_METRICS_TOKEN: ${INFRALIO_METRICS_TOKEN:?set INFRALIO_METRICS_TOKEN for the observability profile}
+    entrypoint: ["/bin/sh", "-c", "printf '%s' \"$$INFRALIO_METRICS_TOKEN\" > /tmp/metrics_token && exec /bin/prometheus \"$$@\"", "--"]
     volumes:
       - ./deploy/docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus
@@ -131,7 +131,7 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - ./deploy/docker/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./deploy/docker/grafana/dashboards:/var/lib/nexora-dashboards:ro
+      - ./deploy/docker/grafana/dashboards:/var/lib/infralio-dashboards:ro
       - grafanadata:/var/lib/grafana
     ports:
       - "${GRAFANA_PORT:-3001}:3000"
@@ -141,7 +141,7 @@ services:
 volumes:
   pgdata:
   redisdata:
-  nexora-data:
+  infralio-data:
   miniodata:
   promdata:
   grafanadata:

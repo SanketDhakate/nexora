@@ -1,7 +1,7 @@
 {
-  "name": "@nexora/sdk",
+  "name": "@infralio/sdk",
   "version": "0.1.0",
-  "description": "Official JavaScript/TypeScript client for the NEXORA data plane",
+  "description": "Official JavaScript/TypeScript client for the Infralio data plane",
   "type": "module",
   "main": "src/index.js",
   "types": "src/index.d.ts",

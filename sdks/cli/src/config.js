@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 export function configPath() {
-  return path.join(process.env.NEXORA_CONFIG_DIR || path.join(os.homedir(), '.nexora'), 'config.json');
+  return path.join(process.env.INFRALIO_CONFIG_DIR || path.join(os.homedir(), '.infralio'), 'config.json');
 }
 
 export function load() {
