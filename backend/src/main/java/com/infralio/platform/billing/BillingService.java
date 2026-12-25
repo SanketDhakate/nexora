@@ -54,7 +54,11 @@ public class BillingService {
         out.put("subscription", sub);
         out.put("deploymentMode", props.selfHosted() ? "self-hosted" : "cloud");
         out.put("paymentsConfigured", payments.configured());
-        out.put("limits", Map.of("projects", unlimited(l.projects()), "apiRequests", unlimited(l.apiRequests()), "storageBytes", unlimited(l.storageBytes())));
+        Map<String, Object> limits = new LinkedHashMap<>();   // Map.of rejects the nulls that mean "unlimited"
+        limits.put("projects", unlimited(l.projects()));
+        limits.put("apiRequests", unlimited(l.apiRequests()));
+        limits.put("storageBytes", unlimited(l.storageBytes()));
+        out.put("limits", limits);
         out.put("usage", Map.of("projects", projects, "apiRequests", requests, "storageBytes", storage));
         out.put("upcomingInvoice", lineItems(l, requests, storage, props.pricing()).stream().map(i -> Map.of("description", i.description(), "amountCents", i.amountCents())).toList());
         return out;

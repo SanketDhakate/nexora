@@ -17,7 +17,7 @@ test('a new user can create a project, make an API request, and recover their se
     await page.getByLabel('Password').fill('browser-test-password-123');
     await page.getByRole('button', { name: 'Create account' }).click();
 
-    await page.getByLabel('Organization name').fill('Browser Test Org');
+    await page.getByLabel('Organization name').fill(`Browser Test Org ${randomUUID().slice(0, 8)}`);
     await page.getByRole('button', { name: 'Create organization' }).click();
     await page.getByRole('link', { name: 'Create your first project' }).click();
     const createProject = page.getByRole('dialog', { name: 'New project' });

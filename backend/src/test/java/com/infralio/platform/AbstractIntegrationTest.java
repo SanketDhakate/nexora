@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -24,6 +25,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "infralio.deployment-mode=cloud")   // subclasses can override
 public abstract class AbstractIntegrationTest {
     private static PostgreSQLContainer<?> container;
 
@@ -46,7 +48,6 @@ public abstract class AbstractIntegrationTest {
         r.add("infralio.jwt.secret", () -> "test-secret-test-secret-test-secret-1234");
         r.add("infralio.crypto.key", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         r.add("infralio.rate-limit.auth-per-minute", () -> "100000");
-        r.add("infralio.deployment-mode", () -> "cloud");
         r.add("infralio.storage.path", () -> System.getProperty("java.io.tmpdir") + "/infralio-test-storage");
         r.add("infralio.backup.dir", () -> System.getProperty("java.io.tmpdir") + "/infralio-test-backups");
         r.add("infralio.public-url", () -> "http://localhost:8080");
