@@ -1,4 +1,6 @@
 .env
+*.pem
+Microsoft/
 *.log
 target/
 node_modules/
